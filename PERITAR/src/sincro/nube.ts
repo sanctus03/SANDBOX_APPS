@@ -1,5 +1,5 @@
 // =============================================================================
-// SUPABASE (SANDBOX): CLIENTE Y LA FILA DE DATOS DEL USUARIO
+// SUPABASE: CLIENTE Y LA FILA DE DATOS DEL USUARIO
 // -----------------------------------------------------------------------------
 // Una tabla, «peritar_datos», con UNA fila por usuario (ver supabase/esquema.sql).
 // La seguridad la pone la base de datos: cada uno solo puede ver y cambiar la suya.
@@ -11,7 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 // Nombres y tipos.
-import { CLAVE_SESION, type Servicio } from './ajustes';
+import { CLAVE_SESION, SERVICIO } from './ajustes';
 import type { Remoto } from './motor';
 import type { Datos } from '@/datos/tipos';
 
@@ -20,8 +20,8 @@ const TABLA = 'peritar_datos';
 const ESPERA_SEGUNDOS = 20;
 
 // Crea el cliente. La sesión se guarda con su propio nombre.
-export function crearCliente({ url, clave }: Servicio): SupabaseClient {
-  return createClient(url, clave, {
+export function crearCliente(): SupabaseClient {
+  return createClient(SERVICIO.url, SERVICIO.clave, {
     auth: { storage: AsyncStorage, storageKey: CLAVE_SESION, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
     global: {
       fetch: (direccion, opciones) => {
@@ -77,7 +77,7 @@ export function remotoDe(cliente: SupabaseClient, usuario: string): Remoto {
 // Escucha los cambios de la fila del usuario (tiempo real). Devuelve cómo dejar de escuchar.
 export function escucharCambios(cliente: SupabaseClient, usuario: string, alCambiar: () => void): () => void {
   const canal = cliente
-    .channel(`peritar-sandbox-${usuario}`)
+    .channel(`peritar-sandbox-sincro-${usuario}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: TABLA, filter: `user_id=eq.${usuario}` }, alCambiar)
     .subscribe();
   return () => void cliente.removeChannel(canal);

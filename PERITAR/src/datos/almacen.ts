@@ -6,14 +6,12 @@
 //
 // Usamos "zustand" para el estado y su complemento "persist" para que los
 // datos se guarden solos en el propio dispositivo (AsyncStorage; en el
-// navegador, su almacenamiento local). Los datos NO salen del dispositivo: no
-// hay servidor. Para pasarlos a otro dispositivo, copia de seguridad.
+// navegador, su almacenamiento local). El dispositivo es siempre lo primero;
+// solo si se entra en una cuenta se copian además a internet (src/sincro/). Sin
+// cuenta, no salen de aquí.
 //
 // IMPORTANTE: nunca cambies el nombre del almacenamiento (NOMBRE_ALMACEN): los
 // datos guardados dejarían de abrirse.
-//
-// SANDBOX: en esta versión el nombre es otro para no tocar los datos de la app real
-// (comparten dominio). Ese cambio NUNCA debe llegar a la app real.
 // =============================================================================
 
 // AsyncStorage guarda texto en el dispositivo.
@@ -34,7 +32,9 @@ import { almacenBlobs, idsDocumentos } from './documentos';
 // Recuperar cerrados de una copia antigua.
 import { planificarRecuperacion } from './recuperar';
 
-// Nombre con el que se guardan los datos de la SANDBOX (el de la app real es otro y no se cambia).
+// SANDBOX: en esta versión el nombre es otro para no tocar los datos de la app real,
+// con la que comparte dominio (sanctus03.github.io).
+// Nombre con el que se guardan los datos de la SANDBOX. NO CAMBIAR.
 export const NOMBRE_ALMACEN = 'peritar-sandbox-datos';
 
 // Datos de un coche nuevo o editado (sin id ni fecha de alta: los pone el almacén).

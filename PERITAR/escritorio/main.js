@@ -163,7 +163,7 @@ app.on('web-contents-created', (_evento, contenido) => {
 // La ventana principal.
 let ventana = null;
 
-// Título de la ventana: «PERITAR SANDBOX 2.3.0», con la versión de la web que se está viendo.
+// Título de la ventana: «PERITAR SANDBOX 2.4.0», con la versión de la web que se está viendo.
 function titulo() {
   return servida.versionApp ? `PERITAR SANDBOX ${servida.versionApp}` : 'PERITAR SANDBOX';
 }

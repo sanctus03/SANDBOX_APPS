@@ -1,33 +1,42 @@
 // =============================================================================
-// PESTAÑA «INTERNET» DE LA VENTANA DE DATOS (SANDBOX)
+// PESTAÑA «INTERNET» DE LA VENTANA DE DATOS
 // -----------------------------------------------------------------------------
-// Servicio (URL y clave), cuenta (correo y contraseña), estado y la pregunta de
-// la primera vez.
+// Cuenta (correo y contraseña), estado, la pregunta de la primera vez y el botón
+// para recuperar la copia de antes de sincronizar. La dirección del servicio va
+// escrita en la app (src/sincro/ajustes.ts): aquí no hay que configurar nada.
 // =============================================================================
 
 // Estado.
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 // Componentes y tema.
 import { Boton, Campo } from '@/compartido/componentes';
 import { ESPACIO, RADIO, useTema } from '@/compartido/tema';
 // Sincronización.
-import { crearCuenta, decidir, entrar, guardarServicio, salir, sincronizarAhora, textoEstado, useEstadoSincro } from '@/sincro/control';
+import { crearCuenta, decidir, entrar, recuperarCopiaPrevia, salir, sincronizarAhora, textoEstado, useEstadoSincro } from '@/sincro/control';
+import { leerCopiaPrevia, type CopiaPrevia } from '@/sincro/copia-previa';
 
-export function PanelInternet() {
+interface Props {
+  // Tras recuperar la copia previa (para ofrecer «Deshacer»).
+  onRecuperada: (texto: string, deshacer: () => void) => void;
+}
+
+export function PanelInternet({ onRecuperada }: Props) {
   const { colores } = useTema();
   const estado = useEstadoSincro();
-  const { servicio, correo: cuenta, fase } = estado;
-  // Lo escrito (null = el campo aún no se ha tocado y enseña lo guardado).
-  const [url, setUrl] = useState<string | null>(null);
-  const [clave, setClave] = useState<string | null>(null);
+  const { correo: cuenta, fase } = estado;
   const [correo, setCorreo] = useState('');
   const [contrasena, setContrasena] = useState('');
-  // Los campos del servicio se pliegan cuando ya está guardado.
-  const [verServicio, setVerServicio] = useState(false);
+  const [verContrasena, setVerContrasena] = useState(false);
   const [aviso, setAviso] = useState<{ texto: string; error: boolean } | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // Copia de antes de sincronizar (se relee cuando cambia el estado, que es cuando puede haberse hecho).
+  const [copia, setCopia] = useState<CopiaPrevia | null>(null);
+  const [confirmar, setConfirmar] = useState(false);
+  useEffect(() => {
+    void leerCopiaPrevia().then(setCopia);
+  }, [fase, cuenta]);
 
   // Hace algo enseñando su resultado y sin permitir pulsar dos veces.
   const hacer = async (accion: () => Promise<string | void>) => {
@@ -44,25 +53,29 @@ export function PanelInternet() {
     }
   };
 
-  const guardar = () =>
+  // Entrar o crear la cuenta: el correo va sin espacios.
+  const conCuenta = (accion: (correo: string, contrasena: string) => Promise<string | void>) =>
     hacer(async () => {
-      await guardarServicio(url ?? servicio?.url ?? '', clave ?? servicio?.clave ?? '');
-      setVerServicio(false);
-      return 'Guardado.';
-    });
-  const alEntrar = () =>
-    hacer(async () => {
-      await entrar(correo, contrasena);
-      setContrasena('');
-    });
-  const alCrear = () =>
-    hacer(async () => {
-      const texto = await crearCuenta(correo, contrasena);
+      if (!correo.trim() || !contrasena) throw new Error('Escribe el correo y la contraseña.');
+      const texto = await accion(correo.trim(), contrasena);
       setContrasena('');
       return texto;
     });
 
+  // Recuperar la copia previa (dos pulsaciones).
+  const recuperar = () => {
+    if (!copia) return;
+    if (!confirmar) return setConfirmar(true);
+    setConfirmar(false);
+    void hacer(async () => {
+      const deshacer = await recuperarCopiaPrevia(copia);
+      onRecuperada('Recuperados los datos de antes de sincronizar', deshacer);
+      return 'Recuperados. Has salido de la cuenta: lo de internet no se ha tocado.';
+    });
+  };
+
   const colorEstado = fase === 'error' ? colores.grave : fase === 'pendiente' || fase === 'preguntar' ? colores.aviso : colores.texto;
+  const diaCopia = copia ? new Date(copia.fecha).toLocaleDateString('es-ES') : '';
 
   return (
     <View style={estilos.panel}>
@@ -73,10 +86,10 @@ export function PanelInternet() {
 
       {fase === 'preguntar' ? (
         <View style={[estilos.caja, { backgroundColor: colores.relleno }]}>
-          <Text style={[estilos.texto, { color: colores.texto }]}>En este equipo ya hay datos y en tu cuenta de internet también. ¿Qué hacemos?</Text>
-          <Boton tipo="primario" texto="Juntar los dos" onPress={() => void decidir('juntar')} />
-          <Boton tipo="peligro" texto="Usar los de internet (se sustituyen los de este equipo)" onPress={() => void decidir('internet')} />
-          <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>Si tienes dudas, guarda antes una copia de seguridad. Al juntar, lo apuntado por separado en los dos sitios puede salir repetido.</Text>
+          <Text style={[estilos.texto, { color: colores.texto }]}>En este equipo y en internet hay datos distintos. ¿Qué hago?</Text>
+          <Boton tipo="primario" texto="Juntar los dos (recomendado)" onPress={() => void decidir('juntar')} />
+          <Boton texto="Usar solo los de internet" onPress={() => void decidir('internet')} />
+          <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>Antes de cambiar nada se guarda una copia de lo que hay en este equipo.</Text>
         </View>
       ) : null}
 
@@ -86,30 +99,62 @@ export function PanelInternet() {
           <Boton tipo="primario" icono="sync-outline" texto="Sincronizar ahora" onPress={() => void sincronizarAhora()} />
           <Boton icono="log-out-outline" texto="Salir" onPress={() => void hacer(salir)} />
         </View>
-      ) : servicio ? (
+      ) : (
         <View style={estilos.grupo}>
-          <Campo etiqueta="Correo" value={correo} onChangeText={setCorreo} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" />
-          <Campo etiqueta="Contraseña" value={contrasena} onChangeText={setContrasena} secureTextEntry autoCapitalize="none" autoComplete="current-password" onSubmitEditing={alEntrar} />
-          <Boton tipo="primario" icono="log-in-outline" texto="Entrar" onPress={alEntrar} />
-          <Boton icono="person-add-outline" texto="Crear cuenta" onPress={alCrear} />
+          {/* Cada campo va en una fila: así su ancho mínimo no se convierte en altura (huecos vacíos). */}
+          <View style={estilos.fila}>
+            <Campo
+              etiqueta="Correo"
+              value={correo}
+              onChangeText={setCorreo}
+              onBlur={() => setCorreo(correo.trim())}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              autoComplete="email"
+            />
+          </View>
+          <View style={estilos.fila}>
+            <Campo
+              etiqueta="Contraseña"
+              value={contrasena}
+              onChangeText={setContrasena}
+              secureTextEntry={!verContrasena}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="current-password"
+              onSubmitEditing={() => void conCuenta(entrar)}
+            />
+            <Boton
+              icono={verContrasena ? 'eye-off-outline' : 'eye-outline'}
+              texto={verContrasena ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+              soloIcono
+              onPress={() => setVerContrasena(!verContrasena)}
+            />
+          </View>
+          <Boton tipo="primario" icono="log-in-outline" texto="Entrar" onPress={() => void conCuenta(entrar)} />
+          <Boton icono="person-add-outline" texto="Crear cuenta" onPress={() => void conCuenta(crearCuenta)} />
         </View>
-      ) : null}
+      )}
 
-      {servicio ? (
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: verServicio }} onPress={() => setVerServicio(!verServicio)} style={estilos.plegar}>
-          <Text style={[estilos.pequeno, { color: colores.primario }]}>{verServicio ? 'Ocultar URL y clave' : 'Cambiar URL y clave'}</Text>
-        </Pressable>
-      ) : null}
-      {!servicio || verServicio ? (
+      {copia ? (
         <View style={estilos.grupo}>
-          <Campo etiqueta="URL del proyecto" value={url ?? servicio?.url ?? ''} onChangeText={setUrl} placeholder="https://xxxx.supabase.co" autoCapitalize="none" autoCorrect={false} />
-          <Campo etiqueta="Clave pública (publishable)" value={clave ?? servicio?.clave ?? ''} onChangeText={setClave} placeholder="sb_publishable_…" autoCapitalize="none" autoCorrect={false} />
-          <Boton texto="Guardar URL y clave" onPress={guardar} />
+          <Boton
+            tipo={confirmar ? 'peligro' : 'secundario'}
+            icono="refresh-outline"
+            texto={confirmar ? 'Pulsa otra vez para recuperar' : 'Recuperar la copia de antes de sincronizar'}
+            onPress={recuperar}
+          />
+          <Text style={[estilos.pequeno, { color: confirmar ? colores.grave : colores.textoSecundario }]}>
+            {confirmar
+              ? `Los datos de este equipo se sustituirán por los del ${diaCopia} (coches: ${copia.datos.coches.length}, talleres: ${copia.datos.talleres.length}) y saldrás de la cuenta.`
+              : `Copia guardada en este equipo el ${diaCopia}.`}
+          </Text>
         </View>
       ) : null}
 
       <Text style={[estilos.pequeno, { color: colores.textoSecundario }]}>
-        Se sincronizan talleres, coches y cerrados. Los archivos adjuntos se quedan en cada equipo (en los demás solo se ve su ficha).
+        Se sincronizan talleres, coches y cerrados. De los documentos adjuntos solo la ficha: el archivo se queda en cada equipo.
       </Text>
     </View>
   );
@@ -118,9 +163,9 @@ export function PanelInternet() {
 const estilos = StyleSheet.create({
   panel: { gap: ESPACIO.m },
   grupo: { gap: ESPACIO.s },
+  fila: { flexDirection: 'row', alignItems: 'flex-end', gap: ESPACIO.s },
   caja: { gap: ESPACIO.s, padding: ESPACIO.m, borderRadius: RADIO.m },
   estado: { fontSize: 16, fontWeight: '600' },
   texto: { fontSize: 15, lineHeight: 21 },
   pequeno: { fontSize: 13, lineHeight: 18 },
-  plegar: { minHeight: 36, justifyContent: 'center' },
 });

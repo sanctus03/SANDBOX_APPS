@@ -2,7 +2,7 @@
 
 **Versión de pruebas** de PERITAR, para probar la sincronización por internet entre la web y el programa de Windows sin tocar la app real (que vive en el repositorio PERITACIONES). Lleva una franja morada «SANDBOX · pruebas».
 
-**Pruébala:** <https://sanctus03.github.io/SANDBOX_APPS/PERITAR/> · Cómo se usa y cómo crear el proyecto de Supabase: [SANDBOX.md](SANDBOX.md).
+**Pruébala:** <https://sanctus03.github.io/SANDBOX_APPS/PERITAR/> · Cómo se usa y cómo sincroniza: [SANDBOX.md](SANDBOX.md).
 
 PERITAR lleva los **coches pendientes de cerrar**, agrupados por taller. Sustituye a la hoja de cálculo «COCHES PARA CERRAR» con las mismas funciones, en una interfaz escueta y rápida que funciona en el ordenador y en el móvil.
 
@@ -16,7 +16,7 @@ PERITAR lleva los **coches pendientes de cerrar**, agrupados por taller. Sustitu
 
 ## Tus datos
 
-Se guardan en el dispositivo, aparte de los de la app real. Si activas **Datos → Internet**, se sincronizan además con tu proyecto de Supabase (ver [SANDBOX.md](SANDBOX.md)); los archivos adjuntos no se suben. También se pueden pasar con **Datos → Guardar copia de seguridad** y **Recuperar copia**.
+Se guardan en el dispositivo, aparte de los de la app real. Si entras en una cuenta en **Datos → Internet** (solo correo y contraseña), se sincronizan además por internet (ver [SANDBOX.md](SANDBOX.md)); los archivos adjuntos no se suben. También se pueden pasar con **Datos → Guardar copia de seguridad** y **Recuperar copia**.
 
 ## Instalarla en el iPhone
 

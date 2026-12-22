@@ -1,51 +1,31 @@
 // =============================================================================
-// AJUSTES DE LA SINCRONIZACIÓN (SANDBOX)
+// AJUSTES DE LA SINCRONIZACIÓN POR INTERNET (SANDBOX)
 // -----------------------------------------------------------------------------
-// Nombres con los que se guarda cada cosa (TODOS empiezan por «peritar-sandbox-»
-// porque la sandbox comparte dominio con la app real y no debe tocar sus
-// datos) y comprobación de la dirección y la clave del servicio (Supabase).
+// El servicio (Supabase) va escrito aquí: así no hay que pegar nada en la app.
+//
+// ¿Es seguro que la dirección y la clave estén en el código? Sí: la clave
+// «publishable» es PÚBLICA por diseño (cualquiera puede verla en la web). No da
+// acceso a ningún dato: la protección es la RLS de la base de datos (ver
+// supabase/esquema.sql), que solo deja a cada cuenta ver y cambiar SU fila.
+// La clave que NUNCA debe aparecer aquí es la secreta («sb_secret_…» o
+// «service_role»), que se salta esa protección.
+//
+// SANDBOX: las claves de localStorage de la sincronización empiezan TODAS por
+// «peritar-sandbox-sincro-», porque la sandbox comparte dominio con la app real y
+// no debe tocar las suyas. El proyecto de Supabase es el mismo que el de la real,
+// pero la tabla es otra (ver nube.ts). NO CAMBIARLAS: se perderían la sesión, la
+// base de la mezcla y la copia de antes de sincronizar.
 // =============================================================================
 
-// Dirección y clave escritas en la app.
-export const CLAVE_SERVICIO = 'peritar-sandbox-servicio';
-// Sesión de Supabase (la guarda su librería).
-export const CLAVE_SESION = 'peritar-sandbox-sesion';
-// Última «base» sincronizada y su versión.
-export const CLAVE_SINCRO = 'peritar-sandbox-sincro';
-
-// Dirección del proyecto y clave PÚBLICA (publishable o anon).
-export interface Servicio {
-  url: string;
-  clave: string;
-}
-
-// Valores puestos al construir la web (vacíos en el repositorio: aquí no se escribe ninguna clave).
-// Expo solo sustituye las variables escritas así, con punto y por su nombre.
-export const SERVICIO_DE_CONSTRUCCION: Servicio = {
-  url: process.env.EXPO_PUBLIC_SUPABASE_URL ?? '',
-  clave: process.env.EXPO_PUBLIC_SUPABASE_KEY ?? '',
+// Dirección del proyecto y clave pública.
+export const SERVICIO = {
+  url: 'https://sgzaafkaioiamjqotmjk.supabase.co',
+  clave: 'sb_publishable_8fBOZQyQBv9YMvC_hq3ZYQ_QdK1pfcI',
 };
 
-// ¿Es una clave secreta (la que se salta toda la protección)? Nunca debe ir en una app.
-function esClaveSecreta(clave: string): boolean {
-  if (clave.startsWith('sb_secret_')) return true;
-  // Las claves antiguas son un «JWT»: su parte central dice el papel que tienen.
-  try {
-    const centro = clave.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-    return (JSON.parse(atob(centro)) as { role?: string }).role === 'service_role';
-  } catch {
-    return false;
-  }
-}
-
-// Limpia y comprueba lo escrito. Lanza un error con un mensaje claro.
-export function comprobarServicio(url: string, clave: string): Servicio {
-  // Se admite la dirección pegada con barra final o con «/rest/v1».
-  const direccion = url.trim().replace(/\/+$/, '').replace(/\/rest\/v1$/, '');
-  // La política de seguridad de la página solo deja conectar con *.supabase.co.
-  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(direccion)) throw new Error('La URL debe ser como https://xxxx.supabase.co');
-  const publica = clave.trim();
-  if (!publica) throw new Error('Pega la clave pública (publishable key).');
-  if (esClaveSecreta(publica)) throw new Error('Esa es la clave SECRETA. Usa la pública (publishable o anon).');
-  return { url: direccion, clave: publica };
-}
+// Sesión de Supabase (la guarda su librería).
+export const CLAVE_SESION = 'peritar-sandbox-sincro-sesion';
+// Última «base» sincronizada y su versión.
+export const CLAVE_SINCRO = 'peritar-sandbox-sincro-base';
+// Copia de los datos del equipo hecha antes de la primera sincronización.
+export const CLAVE_COPIA_PREVIA = 'peritar-sandbox-sincro-copia-previa';

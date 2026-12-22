@@ -1,5 +1,4 @@
-// Pruebas de una pasada de sincronización (con un «internet» de mentira) y de los ajustes.
-import { comprobarServicio } from './ajustes';
+// Pruebas de una pasada de sincronización (con un «internet» de mentira) y de los errores.
 import { esSinConexion, textoError } from './errores';
 import { sincronizarUna, type Fila, type Marca, type Remoto } from './motor';
 import type { Datos } from '@/datos/tipos';
@@ -92,16 +91,46 @@ describe('una pasada', () => {
   });
 });
 
-describe('ajustes y errores', () => {
-  it('limpia la URL y rechaza direcciones ajenas y claves secretas', () => {
-    expect(comprobarServicio(' https://abc.supabase.co/rest/v1/ ', ' sb_publishable_x ')).toEqual({ url: 'https://abc.supabase.co', clave: 'sb_publishable_x' });
-    expect(() => comprobarServicio('https://ejemplo.com', 'x')).toThrow('supabase.co');
-    expect(() => comprobarServicio('https://abc.supabase.co', 'sb_secret_x')).toThrow('SECRETA');
-    expect(() => comprobarServicio('https://abc.supabase.co', `a.${btoa('{"role":"service_role"}')}.c`)).toThrow('SECRETA');
+describe('copia antes de la primera vez', () => {
+  // Apunta en qué momento se hizo la copia y con qué datos.
+  const conCopia = (local: Datos, fila: Fila | null) => {
+    const e = escenario(local, fila);
+    const copias: { datos: string[]; subidas: number }[] = [];
+    const copiaPrevia = async (d: Datos) => void copias.push({ datos: nombres(d), subidas: e.mundo.subidas });
+    return { ...e, copias, opciones: { ...e.opciones, copiaPrevia } };
+  };
+  it('se hace antes de subir o aplicar', async () => {
+    for (const fila of [null, { contenido: con(), version: 1 }]) {
+      const { opciones, copias } = conCopia(con('a'), fila);
+      await sincronizarUna(opciones);
+      expect(copias).toEqual([{ datos: ['a'], subidas: 0 }]);
+    }
   });
+  it('no se hace mientras se pregunta, ni sin datos, ni si ya hay base', async () => {
+    const pregunta = conCopia(con('a'), { contenido: con('b'), version: 1 });
+    await sincronizarUna(pregunta.opciones);
+    const vacio = conCopia(con(), { contenido: con('b'), version: 1 });
+    await sincronizarUna(vacio.opciones);
+    const conBase = conCopia(con('a'), { contenido: con('a'), version: 1 });
+    await sincronizarUna({ ...conBase.opciones, marca: { version: 1, base: con('a') } });
+    expect([...pregunta.copias, ...vacio.copias, ...conBase.copias]).toEqual([]);
+  });
+  it('si la copia falla, no se sube ni se cambia nada', async () => {
+    const { mundo, opciones } = escenario(con('a'), { contenido: con('b'), version: 1 });
+    const copiaPrevia = async () => {
+      throw new Error('sin espacio');
+    };
+    await expect(sincronizarUna({ ...opciones, decision: 'internet', copiaPrevia })).rejects.toThrow('sin espacio');
+    expect(nombres(mundo.local)).toEqual(['a']);
+    expect(mundo.subidas).toBe(0);
+  });
+});
+
+describe('errores', () => {
   it('traduce los errores habituales', () => {
-    expect(textoError({ message: 'Invalid login credentials' })).toBe('Correo o contraseña incorrectos.');
+    expect(textoError({ message: 'Invalid login credentials' })).toContain('Correo o contraseña incorrectos');
     expect(textoError({ message: 'Email not confirmed' })).toContain('confirmar el correo');
+    expect(textoError({ message: 'User already registered' })).toBe('Ya hay una cuenta con ese correo: pulsa Entrar.');
     expect(esSinConexion({ message: 'TypeError: Failed to fetch' })).toBe(true);
     expect(esSinConexion({ message: 'Invalid login credentials' })).toBe(false);
   });

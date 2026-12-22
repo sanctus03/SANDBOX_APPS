@@ -9,18 +9,20 @@ Sirve para probar la sincronización por internet entre la web y el programa de 
 
 Empieza vacía y no lee ni cambia los coches de la app real. Para probar con datos, recupera en ella una copia de seguridad (**Datos → Copia de seguridad**). Ojo: «borrar los datos del sitio» en el navegador borra los de todas las apps de `sanctus03.github.io` (la real, esta y las demás), porque comparten dominio.
 
-## Crear el proyecto de Supabase (una sola vez)
+## Sincronizar (no hay que configurar nada)
 
-1. Crea una cuenta en <https://supabase.com> y pulsa **New project** (el plan gratuito vale). Apunta la contraseña de la base de datos en un sitio seguro; la app no la usa.
-2. En el proyecto, abre **SQL Editor**, pega todo [`supabase/esquema.sql`](supabase/esquema.sql) y pulsa **Run**.
-3. Copia la **Project URL** y la **publishable key** (botón **Connect**, o **Project Settings → API Keys**). Nunca uses la clave «secret» ni «service_role».
-4. En la app: **Datos → Internet**, pega las dos y pulsa **Guardar URL y clave**. Hay que hacerlo en cada equipo.
-5. Si no quieres el correo de confirmación: **Authentication → Sign In / Providers → Email**, desactiva **Confirm email**.
-6. Pulsa **Crear cuenta** en un equipo y **Entrar** con la misma en los demás. Cuando estén todas creadas, puedes desactivar **Allow new users to sign up** para que nadie más cree cuentas en tu proyecto.
+La dirección y la clave pública de Supabase ya van dentro de la app: es el mismo proyecto que usa la app real, pero la sandbox guarda sus datos en **otra tabla** (`peritar_datos`), así que no ve ni cambia los de la real.
+
+1. En **Datos → Internet** escribe tu correo y una contraseña y pulsa **Crear cuenta** (una sola vez).
+2. En los demás equipos pulsa **Entrar** con la misma cuenta.
+
+La tabla se define en [`supabase/esquema.sql`](supabase/esquema.sql) (solo hay que ejecutarlo en el **SQL Editor** de Supabase si hubiera que rehacerla). Como el proyecto es compartido, las cuentas y sus ajustes en Supabase (confirmación de correo, altas nuevas…) valen para las dos apps: no los cambies solo por probar.
 
 ## Cómo sincroniza
 
 - Todo se guarda primero en el equipo. Sin conexión queda «pendiente» y se sube después.
-- La primera vez, si hay datos en el equipo y en internet, pregunta si juntarlos o usar los de internet. Al juntar, lo apuntado por separado en los dos sitios sale repetido.
+- Antes de sincronizar por primera vez se guarda una copia de lo que hay en el equipo: se descarga como `coches-para-cerrar-sandbox-copia-antes-de-sincronizar-….json` y se puede recuperar desde **Datos → Internet**.
+- La primera vez, si hay datos distintos en el equipo y en internet, pregunta si juntarlos o usar los de internet. Al juntar, los talleres se unen por nombre y los coches por matrícula, para que no salgan repetidos.
 - Si dos equipos cambian el mismo coche a la vez, queda el cambio del último en sincronizar.
 - Los **archivos adjuntos no se suben**: cada equipo tiene los suyos.
+- El botón **Novedades** cuenta la sincronización y enlaza con el programa de Windows de pruebas.

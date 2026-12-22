@@ -1,5 +1,5 @@
 // =============================================================================
-// UNA PASADA DE SINCRONIZACIÓN (SANDBOX)
+// UNA PASADA DE SINCRONIZACIÓN
 // -----------------------------------------------------------------------------
 // La lógica de "leer internet, mezclar, subir y aplicar", separada de Supabase
 // y del almacén para poder probarla. Reglas importantes:
@@ -7,10 +7,12 @@
 //     lo que se escriba mientras tanto se conserva.
 //   - La subida es con "bloqueo optimista": solo vale si nadie ha subido otra
 //     versión entre medias; si no, se vuelve a empezar (máximo 3 veces).
+//   - La primera vez (sin base), antes de subir o cambiar nada se hace una
+//     copia de lo que hay en el equipo.
 // =============================================================================
 
 // Mezcla pura.
-import { mezclar, mismosDatos, sinDatos } from './mezcla';
+import { mezclar, mismosDatos, sinDatos, unirPrimeraVez } from './mezcla';
 // Tipos.
 import type { Datos } from '@/datos/tipos';
 
@@ -51,25 +53,34 @@ interface Opciones {
   leerLocal: () => Datos;
   aplicarLocal: (datos: Datos) => void;
   vigente: () => boolean; // ¿Sigue siendo la misma cuenta?
+  copiaPrevia?: (datos: Datos) => Promise<void>; // Copia de seguridad de la primera vez. Si falla, no se sigue.
 }
 
 // Sincroniza una vez. Los errores de internet salen como excepción.
-export async function sincronizarUna({ remoto, marca, decision, leerLocal, aplicarLocal, vigente }: Opciones): Promise<Resultado> {
+export async function sincronizarUna({ remoto, marca, decision, leerLocal, aplicarLocal, vigente, copiaPrevia }: Opciones): Promise<Resultado> {
   for (let intento = 0; intento < MAXIMO_INTENTOS; intento++) {
     const fila = await remoto.leer();
     if (!vigente()) return { tipo: 'cancelado' };
     // Foto de lo que hay ahora en el equipo.
-    const foto = leerLocal();
+    let foto = leerLocal();
+    // ¿Primera vez con esta cuenta y hay datos? Copia antes de tocar nada (salvo si toca preguntar).
+    const base = fila && marca && fila.version >= marca.version ? marca.base : null;
+    const preguntar = !!fila && !base && !decision && !sinDatos(foto) && !sinDatos(fila.contenido) && !mismosDatos(foto, fila.contenido);
+    if (!marca && !preguntar && !sinDatos(foto)) {
+      await copiaPrevia?.(foto);
+      if (!vigente()) return { tipo: 'cancelado' };
+      foto = leerLocal();
+    }
     // Sin fila en internet: se sube lo del equipo. (Nunca se interpreta como «se ha borrado todo».)
     if (!fila) {
       if (await remoto.insertar(foto)) return { tipo: 'ok', marca: { version: 1, base: foto } };
       continue;
     }
-    // Si la versión de internet es menor que la conocida, la fila se ha vuelto a crear: la base ya no vale.
-    const base = marca && fila.version >= marca.version ? marca.base : null;
     // Primera vez con datos distintos en los dos lados: se pregunta.
-    if (!base && !decision && !sinDatos(foto) && !sinDatos(fila.contenido) && !mismosDatos(foto, fila.contenido)) return { tipo: 'preguntar' };
-    const resultado = !base && decision === 'internet' ? fila.contenido : mezclar(base, foto, fila.contenido);
+    // (Si la versión de internet es menor que la conocida, la fila se ha vuelto a crear: «base» es null.)
+    if (preguntar) return { tipo: 'preguntar' };
+    const resultado =
+      !base && decision === 'internet' ? fila.contenido : !base && decision === 'juntar' ? unirPrimeraVez(foto, fila.contenido) : mezclar(base, foto, fila.contenido);
     let version = fila.version;
     // Solo se sube si hay algo distinto de lo que ya está en internet.
     if (!mismosDatos(resultado, fila.contenido)) {
