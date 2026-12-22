@@ -32,5 +32,6 @@ URL_APP=https://…/SANDBOX_APPS/AUREN-FINANCE/ CORREO=… CONTRASENA=… node p
 | `GRUPOS` | Repetir solo algunos: `GRUPOS=2,3`. |
 | `BD_LOCAL` | `postgres://…` del Supabase local: contar filas y fotos y cerrar sesiones en el servidor. Sin ella esos pasos salen como omitidos. |
 | `MAILPIT` | Buzón de correos del Supabase local. |
+| `PROXY` | Proxy del navegador para llegar a internet (por defecto, conexión directa). |
 
 Las animaciones van desactivadas («reducir movimiento»), así que no se prueban. «Sin conexión» es la del navegador de Playwright (y, en la recarga, el servidor apagado), no el modo avión de un teléfono real.

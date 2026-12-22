@@ -1355,7 +1355,8 @@ async function grupo11(usuario) {
 // EJECUCIÓN
 // =============================================================================
 const inicio = Date.now();
-navegador = await chromium.launch({ args: ['--no-proxy-server'] });
+// Con PROXY se sale a internet por él (la app local, sin él); si no, conexión directa.
+navegador = await chromium.launch(process.env.PROXY ? { proxy: { server: process.env.PROXY, bypass: 'localhost,127.0.0.1' } } : { args: ['--no-proxy-server'] });
 
 const cuenta = (i) => (CUENTAS.length ? { ...CUENTAS[i % CUENTAS.length], nuevo: false } : usuarioNuevo());
 CUENTAS.forEach((c) => (secreto(c.clave), secreto(c.correo)));
