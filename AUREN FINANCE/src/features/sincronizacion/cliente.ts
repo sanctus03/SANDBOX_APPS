@@ -80,7 +80,7 @@ export function obtenerCliente(): SupabaseClient {
       persistSession: true, // Se conserva al cerrar la app.
       autoRefreshToken: true, // Se renueva sola.
       flowType: 'implicit', // Los correos devuelven los tokens en el fragmento de la dirección.
-      detectSessionInUrl: false, // La dirección la leemos nosotros (ver sesion.ts).
+      detectSessionInUrl: false, // La dirección la leemos nosotros (ver direccionEntrada.ts).
     },
   });
   // Lo devolvemos.

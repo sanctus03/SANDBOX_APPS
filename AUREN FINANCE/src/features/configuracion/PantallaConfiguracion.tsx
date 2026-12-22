@@ -49,6 +49,8 @@ import { TarjetaEfectos } from './TarjetaEfectos';
 import { TarjetaEstado, versionCorta } from './TarjetaEstado';
 // Tarjeta de la sincronización entre dispositivos.
 import { TarjetaSincronizacion } from '@/features/sincronizacion/TarjetaSincronizacion';
+// Invitaciones para crear cuentas (solo las ve quien puede invitar).
+import { TarjetaInvitaciones } from '@/features/sincronizacion/TarjetaInvitaciones';
 // Tarjeta del idioma.
 import { TarjetaIdioma } from './TarjetaIdioma';
 // Tarjeta de «Inicio a tu gusto».
@@ -123,6 +125,7 @@ export default function PantallaConfiguracion() {
       {/* ---------- Sincronización ---------- */}
       <Apartado titulo={t('Sincronización')} />
       <TarjetaSincronizacion />
+      <TarjetaInvitaciones />
 
       {/* ---------- 1. Tu dinero ---------- */}
       <Apartado

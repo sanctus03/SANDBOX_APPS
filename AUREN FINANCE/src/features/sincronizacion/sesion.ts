@@ -12,6 +12,7 @@
 //     y ocultos hasta volver a entrar con la misma cuenta.
 //   - Cerrar sesión sí borra los datos de este dispositivo, y nunca tira
 //     cambios sin subir sin avisar antes.
+//   - Crear una cuenta exige una invitación (ver invitaciones.ts).
 // =============================================================================
 
 // create crea el almacén del estado.
@@ -38,10 +39,14 @@ import { obtenerCliente } from './cliente';
 import { datosSincronizables, detenerSync, guardarEstadoMotor, iniciarSync, leerEstadoMotor, nombreDeEste } from './controlador';
 // Copia antes de juntar datos.
 import { guardarCopiaPrevia, olvidarCopiaPrevia } from './copiaPrevia';
+// Lo que trae el enlace de un correo (ya quitado de la dirección).
+import { tomarEnlaceDeCorreo } from './direccionEntrada';
 // Estado de la sincronización.
 import { useSync } from './estadoSync';
 // Recuento de las fotos sin subir.
 import { contarFotosSinSubir } from './fotos';
+// Invitaciones: leer el enlace, ordenar el código y saber si se puede invitar.
+import { direccionApp, leerInvitacionDeDireccion, normalizarInvitacion, soyInvitador } from './invitaciones';
 // Llaves y contraseñas.
 import {
   crearCodigoRecuperacion,
@@ -75,6 +80,7 @@ export interface Identidad {
   correo: string; // Su correo.
   llave: string; // Llave de datos (Base64).
   codigo?: string; // Código de recuperación recién creado, hasta que se marque «Lo he guardado».
+  invitador?: boolean; // ¿Puede invitar? (lo último que dijo el servidor, para saberlo sin conexión).
 }
 
 // Respuesta de «Cerrar sesión».
@@ -94,9 +100,12 @@ interface EstadoSesion {
   resumen: Comparacion['resumen'] | null; // Comparación de la primera vez.
   nubeVacia: boolean; // ¿La cuenta no tiene nada todavía?
   ocupado: boolean; // Trabajando en la primera vez.
+  invitacion: string | null; // Código del enlace de invitación abierto y sin usar.
+  invitador: boolean; // ¿Esta cuenta puede invitar?
+  comprobarInvitador: () => Promise<void>; // Preguntar si puede invitar.
   iniciar: () => Promise<void>; // Al abrir la app.
   conectar: () => Promise<void>; // Arrancar la sincronización (ya dentro).
-  crearCuenta: (correo: string, contrasena: string) => Promise<string | null>; // Devuelven un error o null.
+  crearCuenta: (correo: string, contrasena: string, invitacion: string) => Promise<string | null>; // Devuelven un error o null.
   entrar: (correo: string, contrasena: string) => Promise<string | null>; // Entrar.
   pedirRecuperacion: (correo: string) => Promise<string | null>; // Correo de recuperación.
   recuperar: (codigo: string, contrasenaNueva: string) => Promise<string | null>; // Contraseña nueva.
@@ -112,7 +121,7 @@ interface EstadoSesion {
 // Valores iniciales.
 const INICIAL = {
   estado: 'cargando' as FaseSesion, correo: null, vinculado: false, aviso: null, error: null,
-  codigo: null, resumen: null, nubeVacia: true, ocupado: false,
+  codigo: null, resumen: null, nubeVacia: true, ocupado: false, invitacion: null as string | null, invitador: false,
 };
 
 // ¿Hay algo apuntado en este dispositivo que se pudiera subir?
@@ -121,28 +130,6 @@ export function hayDatosLocales(datos: Pick<DatosSincronizables, 'cuentas' | 'mo
   return [datos.cuentas, datos.movimientos, datos.recurrentes, datos.objetivos, datos.categoriasPropias, datos.presupuestos, datos.suscripcionesIgnoradas].some(
     (lista) => lista.length > 0,
   );
-}
-
-// Dirección de la app (a ella vuelven los enlaces de los correos).
-function direccionApp(): string | undefined {
-  // Solo en la web.
-  if (typeof location === 'undefined' || !location.origin) return undefined;
-  // Origen y carpeta donde se publica.
-  return `${location.origin}${process.env.EXPO_BASE_URL ?? ''}/`;
-}
-
-// Lee (y quita de la dirección) lo que trae el enlace de un correo.
-function leerEnlace(): URLSearchParams | null {
-  // Solo en la web.
-  if (typeof location === 'undefined' || !location.hash || location.hash.length < 2) return null;
-  // El fragmento tiene forma de parámetros.
-  const datos = new URLSearchParams(location.hash.slice(1));
-  // Si no es de Supabase, lo dejamos.
-  if (!datos.get('type') && !datos.get('error_description')) return null;
-  // Limpiamos la dirección (los tokens no se quedan a la vista ni en el historial).
-  if (typeof history !== 'undefined') history.replaceState(null, '', location.pathname + location.search);
-  // Devolvemos lo leído.
-  return datos;
 }
 
 // Traduce un error de la cuenta a una frase.
@@ -161,6 +148,22 @@ export function mensajeDeError(error: unknown): string {
   if (fallo.code === 'email_address_invalid' || fallo.code === 'validation_failed') return t('Ese correo no es válido.');
   // Lo demás.
   return t('No se ha podido completar. Inténtalo de nuevo.');
+}
+
+// Error del alta: el rechazo por la invitación llega como un fallo genérico de la base de datos.
+export function mensajeDeAlta(error: unknown): string {
+  // Lo que puede traer un error de Supabase.
+  const fallo = (typeof error === 'object' && error !== null ? error : {}) as { code?: string; status?: number; message?: string };
+  // La librería lo presenta como un 500 (y sin mirarlo parecería que no hay conexión).
+  if (fallo.status === 500 && (fallo.code === 'unexpected_failure' || /database error saving new user/i.test(fallo.message ?? ''))) return textoInvitacionNoVale();
+  // Lo demás, como siempre.
+  return mensajeDeError(error);
+}
+
+// Frase de la invitación rechazada.
+function textoInvitacionNoVale(): string {
+  // En el idioma elegido.
+  return t('La invitación no vale: ya se ha usado, ha caducado o está mal escrita. Pide otra.');
 }
 
 // Lee la identidad guardada (null si no hay).
@@ -297,7 +300,7 @@ export const useSesion = create<EstadoSesion>()((set, get) => {
     // Estado guardado del motor (dice de quién son los datos de aquí).
     const guardado = await leerEstadoMotor();
     // Datos comunes a todas las salidas.
-    set({ correo: identidad.correo, vinculado: guardado !== null, error: null, aviso: null, codigo: null, resumen: null });
+    set({ correo: identidad.correo, vinculado: guardado !== null, error: null, aviso: null, codigo: null, resumen: null, invitacion: null, invitador: identidad.invitador ?? false });
     // Los datos son de otra cuenta.
     if (guardado && guardado.usuarioId !== identidad.usuarioId) return set({ estado: 'otra-cuenta' });
     // Falta guardar el código de recuperación.
@@ -354,9 +357,41 @@ export const useSesion = create<EstadoSesion>()((set, get) => {
     await continuar(identidad);
   }
 
+  // Enlace de recuperación: abrimos esa sesión y pedimos el código.
+  async function abrirRecuperacion(enlace: URLSearchParams): Promise<void> {
+    // Sesión con los tokens del correo.
+    const { data, error } = await obtenerCliente().auth.setSession({ access_token: enlace.get('access_token') ?? '', refresh_token: enlace.get('refresh_token') ?? '' });
+    // Ya no valen.
+    if (error || !data.user) return set({ estado: 'fuera', error: t('El enlace ha caducado. Pide otro.') });
+    // A escribir el código.
+    set({ estado: 'recuperando', correo: data.user.email ?? null, error: null });
+  }
+
+  // Lo que se enseña en la entrada tras el enlace de un correo.
+  function avisosDeEnlace(enlace: URLSearchParams | null): Pick<EstadoSesion, 'aviso' | 'error'> {
+    // Confirmación o problema.
+    return { aviso: enlace?.get('type') === 'signup' ? t('Correo confirmado, ya puedes entrar.') : null, error: enlace?.get('error_description') ?? null };
+  }
+
+  // Enlace de un correo abierto con la app ya abierta.
+  async function atenderEnlaceAbierto(): Promise<void> {
+    // Al arrancar lo recoge «iniciar».
+    if (get().estado === 'cargando') return;
+    // Se toma siempre (así los tokens no se quedan en memoria)...
+    const enlace = tomarEnlaceDeCorreo();
+    // ...pero con sesión se ignora.
+    if (!enlace || get().estado !== 'fuera') return;
+    // Confirmación o error: basta con avisar.
+    if (enlace.get('type') !== 'recovery') return set(avisosDeEnlace(enlace));
+    // Recuperación (si falla, se explica).
+    await abrirRecuperacion(enlace).catch((error: unknown) => set({ error: mensajeDeError(error) }));
+  }
+
   // Devolvemos el estado y las acciones.
   return {
     ...INICIAL,
+    // El enlace se lee ya, al cargar la app: antes de que la navegación toque la dirección.
+    invitacion: leerInvitacionDeDireccion(),
 
     // Al abrir la app (con los datos ya cargados).
     iniciar: async () => {
@@ -371,15 +406,25 @@ export const useSesion = create<EstadoSesion>()((set, get) => {
             // Fuera del aviso, para no bloquear a la librería.
             if (evento === 'SIGNED_OUT') setTimeout(() => void sesionPerdida(), 0);
           });
+          // Un enlace (de invitación o de un correo) abierto con la app ya abierta solo cambia el fragmento.
+          if (typeof window !== 'undefined') {
+            window.addEventListener?.('hashchange', () => {
+              // Se lee y se limpia siempre...
+              const codigo = leerInvitacionDeDireccion();
+              // ...pero con sesión se ignora.
+              if (codigo && ['fuera', 'cargando'].includes(get().estado)) set({ invitacion: codigo });
+              // Y el de un correo.
+              void atenderEnlaceAbierto();
+            });
+          }
         }
+        // ¿Venimos de un enlace de invitación?
+        const invitacion = leerInvitacionDeDireccion() ?? get().invitacion;
+        set({ invitacion });
         // ¿Venimos del enlace de un correo?
-        const enlace = leerEnlace();
-        // Enlace de recuperación: abrimos esa sesión y pedimos el código.
-        if (enlace?.get('type') === 'recovery') {
-          const { data, error } = await cliente.auth.setSession({ access_token: enlace.get('access_token') ?? '', refresh_token: enlace.get('refresh_token') ?? '' });
-          if (error || !data.user) return set({ estado: 'fuera', error: t('El enlace ha caducado. Pide otro.') });
-          return set({ estado: 'recuperando', correo: data.user.email ?? null, error: null });
-        }
+        const enlace = tomarEnlaceDeCorreo();
+        // Enlace de recuperación.
+        if (enlace?.get('type') === 'recovery') return await abrirRecuperacion(enlace);
         // Quién estaba dentro.
         const identidad = await leerIdentidad();
         // Nadie.
@@ -387,8 +432,7 @@ export const useSesion = create<EstadoSesion>()((set, get) => {
           return set({
             estado: 'fuera',
             vinculado: (await leerEstadoMotor()) !== null,
-            aviso: enlace?.get('type') === 'signup' ? t('Correo confirmado, ya puedes entrar.') : null,
-            error: enlace?.get('error_description') ?? null,
+            ...avisosDeEnlace(enlace),
           });
         }
         // Seguimos donde estábamos (también sin internet).
@@ -435,7 +479,7 @@ export const useSesion = create<EstadoSesion>()((set, get) => {
     },
 
     // Crea la cuenta.
-    crearCuenta: async (correo, contrasena) => {
+    crearCuenta: async (correo, contrasena, invitacion) => {
       const limpio = correo.trim().toLowerCase();
       // Contraseña suficientemente buena.
       const problema = problemaContrasenaSync(contrasena, limpio);
@@ -444,8 +488,19 @@ export const useSesion = create<EstadoSesion>()((set, get) => {
         // Derivamos las claves (la contraseña no sale de aquí).
         const { acceso, envoltura } = await derivarDeContrasena(limpio, contrasena);
         // Alta.
-        const { data, error } = await obtenerCliente().auth.signUp({ email: limpio, password: acceso, options: { emailRedirectTo: direccionApp() } });
-        if (error) return mensajeDeError(error);
+        const { data, error } = await obtenerCliente().auth.signUp({
+          email: limpio, // Correo.
+          password: acceso, // La clave derivada.
+          options: { emailRedirectTo: direccionApp(), data: { invitacion: normalizarInvitacion(invitacion) ?? invitacion.trim() } }, // La invitación la comprueba la base de datos.
+        });
+        if (error) {
+          const mensaje = mensajeDeAlta(error);
+          // Una invitación que no vale se olvida: así sale el campo para escribir otra.
+          if (mensaje === textoInvitacionNoVale()) set({ invitacion: null });
+          return mensaje;
+        }
+        // La invitación ya está gastada.
+        set({ invitacion: null });
         // Hace falta confirmar el correo.
         if (!data.session || !data.user) {
           set({ aviso: t('Te hemos enviado un correo para confirmar la cuenta. Después, entra aquí.'), error: null });
@@ -456,6 +511,21 @@ export const useSesion = create<EstadoSesion>()((set, get) => {
         return null;
       } catch (error) {
         return mensajeDeError(error);
+      }
+    },
+
+    // Pregunta si esta cuenta puede invitar (sin conexión se queda lo último sabido).
+    comprobarInvitador: async () => {
+      try {
+        const invitador = await soyInvitador();
+        // Si mientras tanto se ha salido, no se guarda nada.
+        const identidad = await leerIdentidad();
+        if (!identidad || get().estado !== 'dentro') return;
+        set({ invitador });
+        // Lo apuntamos, para saberlo al abrir sin internet.
+        if (identidad.invitador !== invitador) await guardarIdentidad({ ...identidad, invitador });
+      } catch {
+        // Sin conexión u otro problema: se volverá a preguntar.
       }
     },
 

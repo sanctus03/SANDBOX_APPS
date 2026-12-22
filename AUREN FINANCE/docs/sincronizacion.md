@@ -118,9 +118,21 @@ LLAVE DE DATOS (AES-256, aleatoria) ─AES-GCM──► registros
 - Contenido cifrado: `{ v: 1, tipo, id, orden, dispositivo, datos }`, con `datos: null` si está borrado. Si `v` es mayor que 1: error «actualiza la app».
 - La llave de datos y el código de recuperación se crean en el primer inicio de sesión con la cuenta vacía (tabla `llaves`).
 
+## Invitaciones
+
+Solo se puede crear una cuenta con una invitación, y lo impone el servidor (la app no decide nada).
+
+- **Código**: 20 letras de Crockford al azar (100 bits) en grupos de 5. Al escribirlo valen minúsculas, espacios, O por 0 e I o L por 1.
+- **Huella**: `SHA-256('auren-invitacion-v1|' + código con guiones)` en hexadecimal. Las tablas propias solo guardan la huella.
+- **Enlace**: `<app>#invitacion=CÓDIGO`. El fragmento no viaja a ningún servidor. `direccionEntrada.ts` lo recoge y lo borra de la dirección antes de que arranque Expo Router (si no, el enrutador lo volvería a escribir). Queda solo en memoria: si se recarga antes de crear la cuenta, hay que abrir el enlace otra vez. Con la sesión iniciada se ignora. El mismo archivo recoge igual los enlaces de los correos (`#access_token=…`, `#error_description=…`), para que los tokens no reaparezcan en la dirección.
+- **Alta**: la app manda el código en `options.data.invitacion`. El disparador `interno.exigir_invitacion` (después de insertar en `auth.users`) gasta la invitación con un solo `update … where usada_en is null and caduca_en > now()`; si no hay ninguna, lanza un error y se anula el alta entera. Dos altas a la vez con el mismo código: solo entra una. Un correo que ya existe o una contraseña no válida no la gastan.
+- **Error**: llega como un 500 «Database error saving new user»; solo en el alta se traduce por «La invitación no vale…».
+- **Quién invita**: las cuentas de `invitadores`. Una invitación creada desde la app nunca concede invitar; la que lo concede se crea desde la base de datos (ver `supabase/README.md`).
+- El código ya gastado queda en los datos de la cuenta en Supabase Auth (`raw_user_meta_data`); como no sirve otra vez, no se limpia.
+
 ## Base de datos
 
-`supabase/migrations`. Tres tablas en `public`, todas con RLS y la regla `usuario_id = (select auth.uid())`; `anon` no tiene ningún permiso.
+`supabase/migrations`. Tres tablas en `public` para los datos, todas con RLS y la regla `usuario_id = (select auth.uid())`; `anon` no tiene ningún permiso.
 
 - `llaves (usuario_id pk, envoltura_contrasena jsonb, envoltura_recuperacion jsonb, creada_en, actualizada_en)`: leer y crear la propia; solo se puede cambiar `envoltura_contrasena`. La de recuperación no cambia nunca.
 - `registros (usuario_id, id, version, seq, cifrado, actualizado_en)`, pk `(usuario_id, id)`, único `(usuario_id, seq)`: leer, crear y actualizar los propios; **nadie puede borrar**.
@@ -129,6 +141,11 @@ LLAVE DE DATOS (AES-256, aleatoria) ─AES-GCM──► registros
 Un disparador (`interno.preparar_registro`) pone `seq` (máximo del usuario + 1, con un cerrojo por usuario para que nunca lleguen desordenados), exige `version = anterior + 1` e impide cambiar `usuario_id` o `id`.
 
 `subir_cambios(p_cambios jsonb) → { aceptados: [{id, version, seq}], rechazados: [id], ultimo }`, `security invoker` (manda RLS), máximo 500 por llamada.
+
+Invitaciones:
+
+- `invitadores (usuario_id pk, creado_en)`: cada uno solo lee su fila; nadie inserta, cambia ni borra por la API.
+- `invitaciones (codigo_hash pk, creada_por, puede_invitar, creada_en, caduca_en, usada_por, usada_en)`: cada uno lee las que ha creado; un invitador inserta **solo** `codigo_hash`; se borran las propias sin usar; no hay permiso de cambio.
 
 Fotos de tickets: cubo privado `tickets`, un archivo cifrado por foto en `<usuarioId>/<idOpaco>`, con las mismas reglas por carpeta (leer, subir y borrar; no se puede sobrescribir).
 

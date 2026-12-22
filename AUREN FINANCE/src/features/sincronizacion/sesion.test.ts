@@ -37,6 +37,7 @@ const mockNube = {
   caido: false, // ¿Sin internet?
   enviado: [] as string[], // Contraseñas que ha recibido el servidor.
   fotos: new Map<string, Uint8Array>(), // Archivos de fotos.
+  validas: new Set<string>(), // Invitaciones sin usar.
 };
 
 // Cliente falso.
@@ -46,9 +47,11 @@ jest.mock('./cliente', () => ({
       onAuthStateChange: (aviso: (evento: string) => void) => {
         mockNube.aviso = aviso;
       },
-      signUp: async ({ email, password }: { email: string; password: string }) => {
+      signUp: async ({ email, password, options }: { email: string; password: string; options: { data: { invitacion: string } } }) => {
         mockNube.enviado.push(password);
         if (mockNube.usuarios.has(email)) return { data: {}, error: { code: 'user_already_exists' } };
+        // Como la base de datos: sin invitación válida, el alta falla entera (así lo presenta la librería).
+        if (!mockNube.validas.delete(options.data.invitacion)) return { data: {}, error: { name: 'AuthRetryableFetchError', status: 500, message: 'Database error saving new user' } };
         const usuario = { id: `u-${mockNube.usuarios.size + 1}`, email, password };
         mockNube.usuarios.set(email, usuario);
         mockNube.sesion = { user: usuario };
@@ -121,6 +124,10 @@ jest.setTimeout(60_000);
 const CORREO = 'ana@ejemplo.test';
 const CONTRASENA = 'caballo-correcto-pila';
 
+// Dos invitaciones que el Supabase falso da por buenas.
+const INVITACION = 'ABCDE-FGHJK-MNPQR-STVWX';
+const OTRA_INVITACION = '00000-11111-22222-33333';
+
 // Atajo a la sesión.
 const sesion = () => useSesion.getState();
 
@@ -129,7 +136,7 @@ const CUENTA = { id: 'c1', nombre: 'Nómina', banco: '', tipo: 'corriente' as co
 
 // Crea la cuenta y pasa la pantalla del código.
 async function estrenar(correo = CORREO): Promise<string> {
-  expect(await sesion().crearCuenta(correo, CONTRASENA)).toBeNull();
+  expect(await sesion().crearCuenta(correo, CONTRASENA, INVITACION)).toBeNull();
   const codigo = useSesion.getState().codigo as string;
   await sesion().confirmarCodigoGuardado();
   return codigo;
@@ -149,7 +156,8 @@ beforeEach(async () => {
   mockNube.caido = false;
   mockNube.enviado = [];
   mockNube.fotos.clear();
-  useSesion.setState({ estado: 'fuera', vinculado: false, correo: null, codigo: null, error: null, aviso: null });
+  mockNube.validas = new Set([INVITACION, OTRA_INVITACION]);
+  useSesion.setState({ estado: 'fuera', vinculado: false, correo: null, codigo: null, error: null, aviso: null, invitacion: null, invitador: false });
 });
 
 // Al terminar, nada en marcha.
@@ -159,7 +167,7 @@ afterEach(() => detenerSync());
 describe('crear cuenta y entrar', () => {
   // Alta.
   it('crea las llaves, enseña el código y nunca manda la contraseña', async () => {
-    expect(await sesion().crearCuenta(CORREO, CONTRASENA)).toBeNull();
+    expect(await sesion().crearCuenta(CORREO, CONTRASENA, INVITACION)).toBeNull();
     expect(sesion().estado).toBe('codigo-nuevo');
     expect(sesion().codigo).toMatch(/^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/);
     expect(mockNube.llaves.size).toBe(1);
@@ -173,7 +181,7 @@ describe('crear cuenta y entrar', () => {
 
   // Contraseña floja.
   it('rechaza una contraseña fácil', async () => {
-    expect(await sesion().crearCuenta(CORREO, '1234567890')).toBeTruthy();
+    expect(await sesion().crearCuenta(CORREO, '1234567890', INVITACION)).toBeTruthy();
     expect(mockNube.usuarios.size).toBe(0);
   });
 
@@ -226,12 +234,58 @@ describe('datos del dispositivo', () => {
     await estrenar();
     useAlmacen.setState({ cuentas: [CUENTA] });
     await sesion().volverAEntrar();
-    expect(await sesion().crearCuenta('luis@ejemplo.test', CONTRASENA)).toBeNull();
+    expect(await sesion().crearCuenta('luis@ejemplo.test', CONTRASENA, OTRA_INVITACION)).toBeNull();
     expect(sesion().estado).toBe('otra-cuenta');
     expect(useAlmacen.getState().cuentas).toHaveLength(1);
     await sesion().borrarDatosYContinuar();
     expect(useAlmacen.getState().cuentas).toHaveLength(0);
     expect(sesion().estado).toBe('codigo-nuevo');
+  });
+});
+
+// El alta exige invitación.
+describe('invitación', () => {
+  // Con una buena, escrita de cualquier manera.
+  it('acepta el código escrito a mano o el enlace entero', async () => {
+    expect(await sesion().crearCuenta(CORREO, CONTRASENA, ' https://ejemplo.test/app/#invitacion=abcde-fghjk-mnpqr-stvwx ')).toBeNull();
+    expect(sesion().estado).toBe('codigo-nuevo');
+    expect(mockNube.validas.has(INVITACION)).toBe(false);
+  });
+
+  // Sin ella o ya usada.
+  it('sin invitación, inventada o ya usada no hay cuenta, y lo dice claro', async () => {
+    for (const mala of ['', 'loquesea', '99999-99999-99999-99999']) {
+      expect(await sesion().crearCuenta(CORREO, CONTRASENA, mala)).toBe('La invitación no vale: ya se ha usado, ha caducado o está mal escrita. Pide otra.');
+    }
+    expect(mockNube.usuarios.size).toBe(0);
+    expect(sesion().estado).toBe('fuera');
+  });
+
+  // Un fallo que no es de la invitación no la gasta ni la olvida.
+  it('con un correo que ya existe o una contraseña floja no se gasta', async () => {
+    await estrenar();
+    await sesion().volverAEntrar();
+    useSesion.setState({ invitacion: OTRA_INVITACION });
+    expect(await sesion().crearCuenta(CORREO, CONTRASENA, OTRA_INVITACION)).toBe('Ya hay una cuenta con ese correo.');
+    expect(await sesion().crearCuenta('eva@ejemplo.test', '1234567890', OTRA_INVITACION)).toBeTruthy();
+    expect(mockNube.validas.has(OTRA_INVITACION)).toBe(true);
+    expect(sesion().invitacion).toBe(OTRA_INVITACION);
+  });
+
+  // La rechazada se olvida para poder escribir otra.
+  it('olvida la del enlace cuando no vale', async () => {
+    useSesion.setState({ invitacion: '99999-99999-99999-99999' });
+    await sesion().crearCuenta(CORREO, CONTRASENA, '99999-99999-99999-99999');
+    expect(sesion().invitacion).toBeNull();
+  });
+
+  // Con sesión no tiene sentido.
+  it('con la sesión ya iniciada se ignora', async () => {
+    await estrenar();
+    useSesion.setState({ invitacion: OTRA_INVITACION });
+    await sesion().iniciar();
+    expect(sesion().estado).toBe('dentro');
+    expect(sesion().invitacion).toBeNull();
   });
 });
 
