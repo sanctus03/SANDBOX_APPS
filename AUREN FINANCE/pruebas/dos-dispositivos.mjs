@@ -4,12 +4,16 @@
 // Abre la web app en dos navegadores separados (A = móvil, B = ordenador), la
 // maneja como una persona y comprueba lo que se VE en el otro dispositivo.
 // Cómo se ejecuta: ver pruebas/README.md.
+// Crear una cuenta exige una invitación: con usuarios nuevos se crea una en la
+// base de datos local (BD_LOCAL) para cada alta.
 // =============================================================================
 
 import http from 'node:http';
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+// Huella SHA-256 y bytes al azar (para las invitaciones).
+import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
 
 // Playwright puede estar instalado de forma global.
@@ -38,6 +42,9 @@ const CUENTAS = process.env.CUENTAS
     : [];
 const TANDA = Date.now().toString(36); // Para que cada ejecución use datos distintos.
 mkdirSync(CAPTURAS, { recursive: true });
+// Fotos de las pantallas de las invitaciones.
+const CAPTURAS_INV = process.env.CAPTURAS_INV ?? '/tmp/capturas-inv';
+mkdirSync(CAPTURAS_INV, { recursive: true });
 
 // Textos que NUNCA deben salir en claro (ni por la red ni en el almacenamiento tras cerrar sesión).
 const SECRETOS = new Set();
@@ -174,13 +181,13 @@ const escapar = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const dinero = (importe) => escapar(importe) + '\\s€';
 const PESTANAS = /\/(resumen|movimientos|plan|configuracion)?$/;
 
-async function capturar(p, nombre, centrar) {
+async function capturar(p, nombre, centrar, carpeta = CAPTURAS) {
   // Deja a la vista (centrado) lo que interesa de la foto.
   if (centrar) await visible(p.getByText(centrar)).evaluate((e) => e.scrollIntoView({ block: 'center' }));
   for (const modo of ['light', 'dark']) {
     await p.emulateMedia({ colorScheme: modo });
     await p.waitForTimeout(350); // Solo para la foto: deja acabar las transiciones.
-    await p.screenshot({ path: `${CAPTURAS}/${nombre}-${modo === 'light' ? 'claro' : 'oscuro'}.png` });
+    await p.screenshot({ path: `${carpeta}/${nombre}-${modo === 'light' ? 'claro' : 'oscuro'}.png` });
   }
   await p.emulateMedia({ colorScheme: 'light' });
 }
@@ -220,6 +227,19 @@ function usuarioNuevo() {
   return { correo, clave: secreto(`Clave-${TANDA}-${numeroUsuario}!Xy9`), nuevo: true };
 }
 
+// Crea en la base de datos una invitación de un solo uso y devuelve su código.
+function invitacionPorSql({ puedeInvitar = false } = {}) {
+  // Sin la base de datos local no se pueden crear cuentas nuevas.
+  if (!BASE_DATOS) throw new Error('Para crear cuentas nuevas hace falta BD_LOCAL (crea las invitaciones)');
+  // 20 letras de Crockford en grupos de 5, como en la app.
+  const codigo = Array.from(randomBytes(20), (b) => '0123456789ABCDEFGHJKMNPQRSTVWXYZ'[b & 31]).join('').match(/.{5}/g).join('-');
+  // En la base de datos solo se guarda la huella.
+  const huella = createHash('sha256').update(`auren-invitacion-v1|${codigo}`).digest('hex');
+  sql(`insert into public.invitaciones (codigo_hash, puede_invitar) values (${literal(huella)}, ${puedeInvitar})`);
+  // El código.
+  return codigo;
+}
+
 async function escribirEntrada(p, { correo, clave }) {
   await visible(p.getByLabel('Correo', { exact: true })).fill(correo);
   await visible(p.getByLabel('Contraseña', { exact: true })).fill(clave);
@@ -231,6 +251,8 @@ async function acceder(p, usuario, { alta = usuario.nuevo, foto } = {}) {
   if (alta) await boton(p, 'Crear una cuenta').click();
   await escribirEntrada(p, usuario);
   if (alta) await visible(p.getByLabel('Repite la contraseña', { exact: true })).fill(usuario.clave);
+  // El alta necesita una invitación.
+  if (alta) await visible(p.getByLabel('Código de invitación', { exact: true })).fill(invitacionPorSql());
   await boton(p, alta ? 'Crear cuenta' : 'Entrar').click();
   const destino = await hasta(async () => {
     if (await texto(p, 'Tu código de recuperación').isVisible()) return 'codigo';
@@ -869,6 +891,11 @@ async function grupo5(usuario) {
     await e.p.goto('about:blank');
     await e.p.goto(direccion);
     await ver(boton(e.p, 'Guardar contraseña'));
+    // Los tokens del correo no se quedan en la dirección, ni al abrir ni después.
+    exigir(direccion.includes('access_token'), 'el enlace no traía tokens: la comprobación no vale');
+    await sinTokens(e.p, 'al abrir');
+    await e.p.waitForTimeout(2000); // Espera fija: se comprueba que no reaparecen.
+    await sinTokens(e.p, '2 s después');
     await capturar(e.p, 'movil-recuperar');
     const nueva = secreto(`Nueva-${TANDA}!Qz7`);
     await visible(e.p.getByLabel('Código de recuperación', { exact: true })).fill(codigo);
@@ -884,6 +911,28 @@ async function grupo5(usuario) {
     await ver(fila(f.p, ejemplo));
     return destino.startsWith(servidor.url) ? '' : `el enlace volvía a ${new URL(destino).origin} (ajuste del Supabase local)`;
   }, []);
+}
+
+// Ni la dirección, ni el historial, ni las entradas de «performance» llevan los tokens. Excepción: la entrada
+// «navigation» guarda la dirección con la que se cargó la página y JavaScript no puede cambiarla ni borrarla.
+async function sinTokens(p, cuando) {
+  // Las direcciones del historial del navegador (atrás y adelante).
+  const depurador = await p.context().newCDPSession(p);
+  const paginas = (await depurador.send('Page.getNavigationHistory')).entries.map((e) => e.url);
+  await depurador.detach();
+  // Dónde aparecen.
+  const donde = await p.evaluate(() =>
+    Object.entries({
+      direccion: location.href, // La barra.
+      historial: JSON.stringify(history.state), // Estado de la entrada actual.
+      performance: performance.getEntries().filter((e) => e.entryType !== 'navigation').map((e) => e.name).join('\n'), // Recursos y demás.
+    })
+      .filter(([, valor]) => valor.includes('access_token'))
+      .map(([clave]) => clave),
+  );
+  if (paginas.some((url) => url.includes('access_token'))) donde.push('historial del navegador');
+  // En ninguna parte.
+  exigir(donde.length === 0, `${cuando}: access_token en ${donde.join(', ')}`);
 }
 
 // ---------------------------------------------------------------- Ayudas de los grupos 6 a 11
@@ -1351,6 +1400,169 @@ async function grupo11(usuario) {
   }, ambas);
 }
 
+// ---------- Grupo 12: invitaciones ----------
+async function grupo12() {
+  if (!BASE_DATOS) return omitir(26, 'Invitaciones', 'sin BD_LOCAL');
+  const servidor = await urlPropia();
+  const dueno = usuarioNuevo();
+  const invitada = usuarioNuevo();
+  const tercero = usuarioNuevo();
+  const secretoDueno = secreto('Hucha Amapola');
+  const NO_VALE = 'La invitación no vale: ya se ha usado, ha caducado o está mal escrita. Pide otra.';
+  const AVISO = 'Tienes una invitación. Crea tu cuenta para empezar.';
+  const foto = (p, nombre, centrar) => capturar(p, nombre, centrar, CAPTURAS_INV);
+  const tarjeta = (p) => p.getByText('Invitar a alguien', { exact: true });
+  const pendientes = (p) => p.getByText(/^Invitación sin usar · caduca el /).filter({ visible: true }).count();
+  const campoCodigo = (p) => p.getByLabel('Código de invitación', { exact: true });
+
+  // El dueño: su invitación es la primera, creada desde la base de datos y con permiso para invitar.
+  const a = await abrirDispositivo('g12-dueno', 'movil', servidor);
+  await a.contexto.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await ver(boton(a.p, 'Crear una cuenta'));
+  await a.p.goto(`${servidor.url}#invitacion=${invitacionPorSql({ puedeInvitar: true })}`);
+  let enlace = '';
+
+  // Rellena el formulario de alta (ya a la vista).
+  async function rellenar(p, usuario) {
+    await escribirEntrada(p, usuario);
+    await visible(p.getByLabel('Repite la contraseña', { exact: true })).fill(usuario.clave);
+  }
+  // Alta completa: formulario, código de recuperación y dentro.
+  async function darDeAlta(p, usuario) {
+    await rellenar(p, usuario);
+    await boton(p, 'Crear cuenta').click();
+    await ver(texto(p, 'Tu código de recuperación'));
+    const codigo = secreto((await visible(p.getByText(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){7}$/)).textContent()).trim());
+    await visible(p.getByRole('checkbox')).click();
+    await boton(p, 'Continuar').click();
+    await sincronizado(p);
+    usuario.nuevo = false;
+    return codigo;
+  }
+  // Crea un enlace desde Ajustes y lo lee de la hoja.
+  async function crearEnlace(p) {
+    await boton(p, 'Crear enlace de invitación').click();
+    await ver(texto(p, 'Sirve una vez y caduca en 7 días.'));
+    return (await visible(p.getByText(/#invitacion=/)).textContent()).trim();
+  }
+  // Abre un enlace en un navegador nuevo e intenta crear la cuenta: tiene que rechazarlo.
+  async function rechazado(direccion, nombreFoto) {
+    const d = await abrirDispositivo('g12-rechazo', 'movil', servidor);
+    await d.p.goto(direccion);
+    await ver(texto(d.p, AVISO));
+    await rellenar(d.p, tercero);
+    await boton(d.p, 'Crear cuenta').click();
+    await ver(texto(d.p, NO_VALE));
+    // Ahora se puede escribir otro código.
+    await ver(visible(campoCodigo(d.p)));
+    if (nombreFoto) await foto(d.p, nombreFoto, NO_VALE);
+    exigir(sql(`select count(*) from auth.users where email = ${literal(tercero.correo)}`) === '0', 'se ha creado la cuenta');
+    await d.contexto.close();
+  }
+
+  await comprobar(26, 'El dueño entra con su invitación y ve «Invitar a alguien»', async () => {
+    await ver(texto(a.p, AVISO));
+    exigir(!a.p.url().includes('invitacion'), 'el código sigue en la dirección');
+    await darDeAlta(a.p, dueno);
+    await crearCuentaBancaria(a.p, secretoDueno, '777');
+    await sincronizado(a.p);
+    await enAjustes(a.p);
+    await ver(boton(a.p, 'Crear enlace de invitación'));
+    await foto(a.p, 'ajustes-invitar', 'Invitar a alguien');
+  }, [a.p]);
+
+  await comprobar(26, 'Crea el enlace: se puede compartir y copiar, y queda pendiente', async () => {
+    // El navegador de pruebas no tiene menú de compartir: se finge.
+    await a.p.evaluate(() => { navigator.share = async (datos) => { window.compartido = datos; }; });
+    enlace = await crearEnlace(a.p);
+    exigir(enlace.startsWith(servidor.url) && /#invitacion=([0-9A-Z]{5}-){3}[0-9A-Z]{5}$/.test(enlace), 'enlace raro');
+    await foto(a.p, 'hoja-enlace');
+    await boton(a.p, 'Compartir').click();
+    exigir((await a.p.evaluate(() => window.compartido?.url)) === enlace, 'no se comparte el enlace');
+    await boton(a.p, 'Copiar').click();
+    await ver(texto(a.p, 'Enlace copiado.'));
+    exigir((await a.p.evaluate(() => navigator.clipboard.readText())) === enlace, 'no se ha copiado el enlace');
+    await boton(a.p, 'Cerrar').click();
+    await hasta(async () => (await pendientes(a.p)) === 1, 'no sale en la lista de pendientes');
+    await foto(a.p, 'ajustes-pendiente', 'Invitar a alguien');
+    exigir(Number(sql(`select count(*) from public.invitaciones where codigo_hash like '%' || ${literal(enlace.split('=')[1])} || '%'`)) === 0, 'el código está en claro en la base');
+  }, [a.p]);
+
+  const b = await abrirDispositivo('g12-invitada', 'movil', servidor);
+  await comprobar(26, 'La otra persona abre el enlace, crea su cuenta y tiene su código de recuperación', async () => {
+    await b.p.goto(enlace);
+    await ver(texto(b.p, AVISO));
+    exigir((await campoCodigo(b.p).count()) === 0, 'pide el código');
+    exigir(!b.p.url().includes('invitacion'), 'el código sigue en la dirección');
+    await foto(b.p, 'alta-con-enlace');
+    await darDeAlta(b.p, invitada);
+  }, [b.p]);
+
+  await comprobar(26, 'No ve los datos del dueño ni la tarjeta de invitar', async () => {
+    await pestana(b.p, 'Inicio');
+    await ver(boton(b.p, /^(Añadir mi primera cuenta|Añadir cuenta)$/));
+    exigir(!(await b.p.locator('body').innerText()).includes(secretoDueno), 've la cuenta del dueño');
+    await enAjustes(b.p);
+    await b.p.waitForTimeout(1500); // Tiempo de sobra para que respondiera el servidor.
+    exigir((await tarjeta(b.p).count()) === 0, 've «Invitar a alguien»');
+    exigir(filasEnBase(invitada.correo) === 0 || !(await b.p.locator('body').innerText()).includes(secretoDueno), 'datos mezclados');
+    await pestana(a.p, 'Inicio');
+    await enAjustes(a.p);
+    await hasta(async () => (await pendientes(a.p)) === 0, 'la usada sigue como pendiente');
+  }, [a.p, b.p]);
+
+  await comprobar(26, 'El mismo enlace por segunda vez: aviso claro y no se crea nada', async () => {
+    await rechazado(enlace, 'enlace-usado');
+  });
+
+  await comprobar(26, 'Sin código no se puede; uno inventado tampoco; pegar el enlace entero se entiende', async () => {
+    const d = await abrirDispositivo('g12-sin-codigo', 'movil', servidor);
+    await boton(d.p, 'Crear una cuenta').click();
+    await rellenar(d.p, tercero);
+    exigir((await boton(d.p, 'Crear cuenta').getAttribute('aria-disabled')) === 'true', 'el botón está activo sin código');
+    await foto(d.p, 'alta-sin-enlace', 'Código de invitación');
+    await visible(campoCodigo(d.p)).fill('99999-99999-99999-99999');
+    await boton(d.p, 'Crear cuenta').click();
+    await ver(texto(d.p, NO_VALE));
+    // Un enlace pegado en la barra con la app ya abierta.
+    await d.p.evaluate(() => { location.hash = 'invitacion=88888-88888-88888-88888'; });
+    await ver(texto(d.p, AVISO));
+    await d.p.reload();
+    await boton(d.p, 'Crear una cuenta').click();
+    await rellenar(d.p, tercero);
+    await visible(campoCodigo(d.p)).fill(`${servidor.url}#invitacion=${invitacionPorSql().toLowerCase()}`);
+    await boton(d.p, 'Crear cuenta').click();
+    await ver(texto(d.p, 'Tu código de recuperación'));
+    await d.contexto.close();
+  });
+
+  await comprobar(26, 'Cancelar una invitación la inutiliza', async () => {
+    const otroEnlace = await crearEnlace(a.p);
+    await boton(a.p, 'Cerrar').click();
+    await hasta(async () => (await pendientes(a.p)) === 1, 'no sale pendiente');
+    await boton(a.p, 'Cancelar').click();
+    await hasta(async () => (await pendientes(a.p)) === 0, 'sigue en la lista');
+    tercero.correo = secreto(`otra-${tercero.correo}`);
+    await rechazado(otroEnlace);
+  }, [a.p]);
+
+  await comprobar(26, 'Sin conexión el botón está desactivado y lo explica', async () => {
+    await desconectar(a);
+    await ver(texto(a.p, 'Sin conexión: para invitar hace falta internet.'));
+    exigir((await boton(a.p, 'Crear enlace de invitación').getAttribute('aria-disabled')) === 'true', 'el botón está activo');
+    await foto(a.p, 'ajustes-sin-conexion', 'Invitar a alguien');
+    await conectar(a);
+    await noVer(a.p.getByText('Sin conexión: para invitar hace falta internet.'));
+  }, [a.p]);
+
+  await comprobar(26, 'Con la sesión iniciada el enlace se ignora y se limpia', async () => {
+    await a.p.goto(`${servidor.url}#invitacion=77777-77777-77777-77777`);
+    await sincronizado(a.p);
+    await hasta(() => !a.p.url().includes('invitacion'), 'el código sigue en la dirección');
+    exigir((await a.p.getByText(AVISO).count()) === 0, 'sale el aviso de invitación');
+  }, [a.p]);
+}
+
 // =============================================================================
 // EJECUCIÓN
 // =============================================================================
@@ -1372,6 +1584,7 @@ const grupos = [
   () => grupo9(cuenta(10)),
   () => grupo10(cuenta(11)),
   () => grupo11(cuenta(12)),
+  () => grupo12(), // Invitaciones (crea sus propios usuarios).
 ].map((grupo, i) => async () => {
   if (SOLO && !SOLO.includes(i + 1)) return;
   await comprobar(`g${i + 1}`, `Grupo ${i + 1} completo sin interrupciones`, grupo);

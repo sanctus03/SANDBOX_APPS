@@ -2,7 +2,8 @@
 // PANTALLA DE ENTRADA
 // -----------------------------------------------------------------------------
 // Sin iniciar sesión no se ve ni se cambia nada. Desde aquí se puede entrar,
-// crear la cuenta o pedir el correo para recuperar la contraseña. Como es una
+// crear la cuenta (hace falta una invitación: con el enlace sale ya puesta y,
+// sin él, se escribe el código) o pedir el correo para recuperar la contraseña. Como es una
 // versión de prueba, avisa de usar solo datos inventados y ofrece meterlos en
 // este dispositivo (para probar la primera subida).
 // =============================================================================
@@ -46,8 +47,18 @@ export function PantallaEntrada() {
   const errorSesion = useSesion((s) => s.error);
   // ¿Este dispositivo ya se ha sincronizado con alguna cuenta?
   const vinculado = useSesion((s) => s.vinculado);
-  // Formulario a la vista.
-  const [modo, setModo] = useState<Modo>('entrar');
+  // Invitación que venía en el enlace (si la hay).
+  const invitacion = useSesion((s) => s.invitacion);
+  // Formulario a la vista (con invitación, directamente el de crear la cuenta).
+  const [modo, setModo] = useState<Modo>(invitacion ? 'crear' : 'entrar');
+  // Última invitación vista, para notar la que llegue con la pantalla ya abierta.
+  const [vista, setVista] = useState(invitacion);
+  if (invitacion !== vista) {
+    setVista(invitacion);
+    if (invitacion) setModo('crear');
+  }
+  // Código de invitación escrito a mano.
+  const [codigo, setCodigo] = useState('');
   // Lo escrito.
   const [correo, setCorreo] = useState('');
   const [contrasena, setContrasena] = useState('');
@@ -78,10 +89,13 @@ export function PantallaEntrada() {
     setRepetida('');
   }
 
+  // ¿Falta algo por escribir?
+  const falta = !correo.trim() || (modo !== 'olvidada' && !contrasena) || (modo === 'crear' && !invitacion && !codigo.trim());
+
   // Envía el formulario.
   async function enviar() {
     // Ya se está enviando o falta algo.
-    if (ocupado || !correo.trim() || (modo !== 'olvidada' && !contrasena)) return;
+    if (ocupado || falta) return;
     // Las dos contraseñas deben coincidir.
     if (modo === 'crear' && contrasena !== repetida) return setError(t('Las contraseñas no coinciden.'));
     // Empezamos.
@@ -95,7 +109,7 @@ export function PantallaEntrada() {
       modo === 'entrar'
         ? await sesion.entrar(correo, contrasena)
         : modo === 'crear'
-          ? await sesion.crearCuenta(correo, contrasena)
+          ? await sesion.crearCuenta(correo, contrasena, invitacion ?? codigo)
           : await sesion.pedirRecuperacion(correo);
     // Terminado.
     setOcupado(false);
@@ -132,6 +146,8 @@ export function PantallaEntrada() {
       {/* Avisos del arranque. */}
       {aviso ? <Text style={[texto.normal, estilos.centrado, { color: colores.ingreso }]}>{aviso}</Text> : null}
       {errorSesion ? <Text style={[texto.normal, estilos.centrado, { color: colores.gasto }]}>{errorSesion}</Text> : null}
+      {/* Venimos de un enlace de invitación. */}
+      {modo === 'crear' && invitacion ? <Text style={[texto.normal, estilos.centrado, { color: colores.ingreso }]}>{t('Tienes una invitación. Crea tu cuenta para empezar.')}</Text> : null}
       {/* Formulario. */}
       <Tarjeta>
         <CampoTexto
@@ -159,6 +175,17 @@ export function PantallaEntrada() {
         {modo === 'crear' ? (
           <CampoTexto etiqueta={t('Repite la contraseña')} valor={repetida} onCambiar={setRepetida} secreto autocompletar="new-password" sinCorreccion onEnviar={enviar} />
         ) : null}
+        {/* Sin enlace, el código se escribe o se pega. */}
+        {modo === 'crear' && !invitacion ? (
+          <CampoTexto
+            etiqueta={t('Código de invitación')} // Nombre del campo.
+            valor={codigo} // Lo escrito.
+            onCambiar={setCodigo} // Al escribir.
+            sinCorreccion // Sin mayúsculas ni correcciones.
+            onEnviar={enviar} // «Intro».
+            ayuda={t('Te la da quien te invita. También vale pegar el enlace entero.')} // De dónde sale.
+          />
+        ) : null}
         {/* Mensajes. */}
         {error ? <Text style={[texto.secundario, { color: colores.gasto }]} accessibilityLiveRegion="polite">{error}</Text> : null}
         {hecho ? <Text style={[texto.secundario, { color: colores.ingreso }]} accessibilityLiveRegion="polite">{hecho}</Text> : null}
@@ -166,7 +193,7 @@ export function PantallaEntrada() {
         {ocupado ? (
           <ActivityIndicator color={colores.primario} style={estilos.espera} />
         ) : (
-          <Boton titulo={titulos[modo]} onPress={enviar} deshabilitado={!correo.trim() || (modo !== 'olvidada' && !contrasena)} />
+          <Boton titulo={titulos[modo]} onPress={enviar} deshabilitado={falta} />
         )}
       </Tarjeta>
       {/* Cambios de formulario. */}

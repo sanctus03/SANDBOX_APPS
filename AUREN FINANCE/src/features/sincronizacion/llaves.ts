@@ -15,7 +15,7 @@ import { t } from '@/compartido/idioma/traducir';
 // Longitud mínima de la contraseña de sincronización.
 export const LONGITUD_MINIMA_SYNC = 10;
 // Alfabeto base32 de Crockford (sin I, L, O ni U).
-const ALFABETO = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+export const ALFABETO = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 // La llave de datos envuelta (se guarda como JSON en la tabla "llaves").
 export interface Envoltura {

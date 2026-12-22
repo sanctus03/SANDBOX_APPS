@@ -6,9 +6,13 @@
 //   - Un usuario no puede ver ni tocar nada de otro (filas, avisos y fotos).
 //   - Nadie puede borrar registros ni saltarse versiones.
 //   - Dos subidas a la vez no repiten ni se saltan números de cambio.
+//   - Sin una invitación válida no se puede crear una cuenta, y cada una sirve
+//     una sola vez.
 //
 // Uso (desde la carpeta de la app):
-//   SUPABASE_URL=... SUPABASE_CLAVE_PUBLICA=... node supabase/pruebas/rls.mjs
+//   SUPABASE_URL=... SUPABASE_CLAVE_PUBLICA=... BD_LOCAL=postgres://... node supabase/pruebas/rls.mjs
+// BD_LOCAL (con psql instalado) es la base de datos del Supabase local: en ella
+// se crean las invitaciones de los usuarios de prueba.
 // Con un proyecto que no sea local hay que dar además CORREO_A, CLAVE_A,
 // CORREO_B y CLAVE_B de DOS USUARIOS DE PRUEBA: el script deja datos falsos que
 // no se pueden borrar (nadie puede borrar registros). Si alguno de los dos ya
@@ -17,8 +21,10 @@
 // Nunca escribe contraseñas, claves ni tokens en la pantalla.
 // =============================================================================
 
-// Números y textos al azar.
-import { randomBytes } from 'node:crypto';
+// Números y textos al azar, y la huella SHA-256.
+import { createHash, randomBytes } from 'node:crypto';
+// Para ejecutar psql.
+import { execFileSync } from 'node:child_process';
 // Cliente oficial de Supabase (ya instalado en la app).
 import { createClient } from '@supabase/supabase-js';
 
@@ -35,6 +41,36 @@ if (!URL_PROYECTO || !CLAVE_PUBLICA) {
 }
 // ¿Es un Supabase de este ordenador? (solo entonces se crean usuarios nuevos).
 const ES_LOCAL = ['127.0.0.1', 'localhost'].includes(new URL(URL_PROYECTO).hostname);
+
+// Base de datos del Supabase local (para crear invitaciones). Nunca se usa con uno de internet.
+const BASE_DATOS = ES_LOCAL ? process.env.BD_LOCAL : undefined;
+// Ejecuta una consulta con psql y devuelve su salida.
+const sql = (consulta) => execFileSync('psql', [BASE_DATOS, '-v', 'ON_ERROR_STOP=1', '-qtAc', consulta]).toString().trim();
+// Texto entre comillas para SQL.
+const literal = (texto) => `'${String(texto).replace(/'/g, "''")}'`;
+// Alfabeto de los códigos (Crockford).
+const ALFABETO = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+// Código de invitación al azar, con la misma forma que en la app.
+const codigoNuevo = () => Array.from(randomBytes(20), (b) => ALFABETO[b & 31]).join('').match(/.{5}/g).join('-');
+// Huella de un código, como la calcula la base de datos.
+const huella = (codigo) => createHash('sha256').update(`auren-invitacion-v1|${codigo}`).digest('hex');
+// Crea en la base de datos una invitación (como haría el dueño del proyecto) y devuelve su código.
+function invitacionPorSql({ puedeInvitar = false, caduca = "now() + interval '1 day'" } = {}) {
+  // Código nuevo.
+  const codigo = codigoNuevo();
+  // Se guarda solo su huella.
+  sql(`insert into public.invitaciones (codigo_hash, puede_invitar, caduca_en) values (${literal(huella(codigo))}, ${puedeInvitar}, ${caduca})`);
+  // El código.
+  return codigo;
+}
+// Correo inventado.
+const correoNuevo = (letra) => `rls-${letra}-${randomBytes(6).toString('hex')}@example.com`;
+// Contraseña al azar.
+const claveNueva = () => `P-${randomBytes(24).toString('base64url')}`;
+// Intenta crear una cuenta con una invitación (o sin ella).
+const alta = (cliente, correo, invitacion, clave = claveNueva()) => cliente.auth.signUp({ email: correo, password: clave, options: { data: invitacion === undefined ? {} : { invitacion } } });
+// Línea de una comprobación que no se puede hacer aquí.
+const omitir = (nombre, porque) => console.log(`– ${nombre} · OMITIDO: ${porque}`);
 
 // Contadores del resumen.
 let bien = 0;
@@ -81,12 +117,10 @@ async function entrar(letra) {
   else {
     // Fuera de local no se crean usuarios.
     if (!ES_LOCAL) throw new Error(`Faltan CORREO_${letra} y CLAVE_${letra}`);
-    // Correo inventado.
-    correo = `rls-${letra.toLowerCase()}-${randomBytes(6).toString('hex')}@example.com`;
-    // Contraseña al azar.
-    clave = `P-${randomBytes(24).toString('base64url')}`;
-    // Alta.
-    resultado = await cliente.auth.signUp({ email: correo, password: clave });
+    // En local hace falta crear antes una invitación.
+    if (!BASE_DATOS) throw new Error(`Falta BD_LOCAL (para crear la invitación) o CORREO_${letra} y CLAVE_${letra}`);
+    // Alta con su invitación.
+    resultado = await alta(cliente, correoNuevo(letra.toLowerCase()), invitacionPorSql());
   }
   // Sin sesión no se puede seguir.
   if (resultado.error || !resultado.data.session) throw new Error(`No se ha podido entrar con el usuario ${letra}: ${resultado.error?.message ?? 'sin sesión'}`);
@@ -477,8 +511,138 @@ async function probar() {
     r = await yo.cliente.from('registros').update({ version: 2, cifrado: 'en-bloque' }).eq('version', 1).select('usuario_id');
     comprobar(`un cambio en bloque de registros de ${yoNombre} no toca los de ${otroNombre}`, !r.error && r.data.every((f) => f.usuario_id === yo.id) && previo === (await retrato(otro)), motivo(r));
   }
+  // Las invitaciones.
+  await probarInvitaciones(anon, a);
+
   // Cerramos las conexiones de tiempo real.
   for (const cliente of [anon, a.cliente, b.cliente]) await cliente.realtime.disconnect();
+}
+
+// Invitaciones: sin una válida no hay cuenta, y nadie toca las de otro.
+async function probarInvitaciones(anon, a) {
+  // Cuántas cuentas hay con un correo (solo en local).
+  const cuentas = (correo) => Number(sql(`select count(*) from auth.users where email = ${literal(correo)}`));
+  // Intenta un alta que tiene que fallar y comprueba que no queda ni rastro.
+  async function rechazada(nombre, invitacion) {
+    const correo = correoNuevo('x');
+    const r = await alta(nuevoCliente(), correo, invitacion);
+    comprobar(nombre, !!r.error && !r.data.session && (!BASE_DATOS || cuentas(correo) === 0), motivo(r));
+  }
+
+  // ---------------------------------------------------------------------------
+  titulo('Invitaciones: sin una válida no hay cuenta');
+  await rechazada('alta sin invitación: rechazada', undefined);
+  await rechazada('alta con la invitación vacía: rechazada', '');
+  await rechazada('alta con una invitación inventada: rechazada', codigoNuevo());
+  // Enlace por correo (otra forma de crear cuentas).
+  const correoOtp = correoNuevo('otp');
+  let r = await nuevoCliente().auth.signInWithOtp({ email: correoOtp });
+  comprobar('signInWithOtp sin invitación no crea la cuenta', !!r.error && (!BASE_DATOS || cuentas(correoOtp) === 0), motivo(r));
+  // Sin sesión.
+  for (const tabla of ['invitaciones', 'invitadores']) {
+    r = await anon.from(tabla).select('*');
+    comprobar(`anon no puede leer ${tabla}`, denegado(r), motivo(r));
+    r = await anon.from(tabla).insert(tabla === 'invitaciones' ? { codigo_hash: huella(codigoNuevo()) } : { usuario_id: a.id });
+    comprobar(`anon no puede insertar en ${tabla}`, denegado(r), motivo(r));
+    r = await anon.from(tabla).delete().not(tabla === 'invitaciones' ? 'codigo_hash' : 'usuario_id', 'is', null);
+    comprobar(`anon no puede borrar en ${tabla}`, denegado(r), motivo(r));
+  }
+
+  // ---------------------------------------------------------------------------
+  titulo('Quien no puede invitar');
+  // Un usuario de internet podría ser invitador: entonces esto no se puede comprobar con él.
+  if (((await a.cliente.from('invitadores').select('usuario_id')).data ?? []).length > 0) omitir('A no puede invitar', 'A es invitador en este proyecto');
+  else {
+    r = await a.cliente.from('invitaciones').insert({ codigo_hash: huella(codigoNuevo()) });
+    comprobar('un no invitador no puede crear invitaciones', denegado(r), motivo(r));
+    r = await a.cliente.from('invitadores').insert({ usuario_id: a.id });
+    comprobar('nadie puede hacerse invitador', denegado(r), motivo(r));
+    r = await a.cliente.from('invitadores').upsert({ usuario_id: a.id });
+    comprobar('tampoco con upsert', denegado(r), motivo(r));
+    r = await a.cliente.from('invitadores').select('usuario_id');
+    comprobar('sigue sin ser invitador', !r.error && r.data.length === 0, motivo(r));
+  }
+
+  // Lo demás necesita crear invitaciones desde la base de datos.
+  if (!BASE_DATOS) return omitir('Caducadas, usadas, a la vez, cancelar y aislamiento entre invitadores', 'sin BD_LOCAL');
+
+  // ---------------------------------------------------------------------------
+  titulo('Un solo uso y caducidad');
+  await rechazada('alta con una invitación caducada: rechazada', invitacionPorSql({ caduca: "now() - interval '1 minute'" }));
+  // Una invitación que concede invitar: la usa C.
+  const deC = invitacionPorSql({ puedeInvitar: true });
+  const clienteC = nuevoCliente();
+  const claveC = claveNueva();
+  const correoC = correoNuevo('c');
+  r = await alta(clienteC, correoC, deC, claveC);
+  comprobar('con una invitación válida se crea la cuenta', !r.error && !!r.data.session, motivo(r));
+  const idC = r.data.user.id;
+  comprobar('la invitación queda marcada como usada por esa cuenta', sql(`select usada_por::text || ' ' || (usada_en is not null)::text from public.invitaciones where codigo_hash = ${literal(huella(deC))}`) === `${idC} true`);
+  await rechazada('alta con una invitación ya usada: rechazada', deC);
+  // Dos altas a la vez con el mismo código, varias veces.
+  let unaSola = true;
+  for (let i = 0; i < 5; i++) {
+    const codigo = invitacionPorSql();
+    const correos = [correoNuevo('v1'), correoNuevo('v2')];
+    const respuestas = await Promise.all(correos.map((correo) => alta(nuevoCliente(), correo, codigo)));
+    unaSola &&= respuestas.filter((x) => !x.error && x.data.session).length === 1 && cuentas(correos[0]) + cuentas(correos[1]) === 1;
+  }
+  comprobar('de dos altas a la vez con el mismo código entra solo una (5 rondas)', unaSola);
+  // Un alta que falla por otra cosa no gasta la invitación.
+  const sinGastar = invitacionPorSql();
+  r = await alta(nuevoCliente(), correoC, sinGastar);
+  const rOtp = await alta(nuevoCliente(), correoNuevo('corta'), sinGastar, '1');
+  comprobar('con un correo que ya existe o una contraseña no válida no se gasta', !!r.error && !!rOtp.error && sql(`select usada_en is null from public.invitaciones where codigo_hash = ${literal(huella(sinGastar))}`) === 't', motivo(rOtp));
+  // Con código, el enlace por correo sí vale (una vez).
+  const codigoOtp = invitacionPorSql();
+  r = await nuevoCliente().auth.signInWithOtp({ email: correoNuevo('otp'), options: { data: { invitacion: codigoOtp } } });
+  comprobar('signInWithOtp con invitación sí funciona y la gasta', !r.error && sql(`select usada_en is not null from public.invitaciones where codigo_hash = ${literal(huella(codigoOtp))}`) === 't', motivo(r));
+
+  // ---------------------------------------------------------------------------
+  titulo('Invitadores: cada uno, lo suyo');
+  r = await clienteC.from('invitadores').select('usuario_id');
+  comprobar('C es invitador y solo ve su fila', !r.error && r.data.length === 1 && r.data[0].usuario_id === idC, motivo(r));
+  const codigo = codigoNuevo();
+  r = await clienteC.from('invitaciones').insert({ codigo_hash: huella(codigo) });
+  comprobar('un invitador crea una invitación', !r.error, motivo(r));
+  r = await clienteC.from('invitaciones').select('*').eq('codigo_hash', huella(codigo));
+  const fila = r.data?.[0];
+  comprobar('queda a su nombre, sin poder invitar, sin usar y para 7 días', fila?.creada_por === idC && fila.puede_invitar === false && fila.usada_en === null && Math.abs(new Date(fila.caduca_en) - new Date(fila.creada_en) - 7 * 86400000) < 1000, motivo(r));
+  comprobar('en la tabla no está el código, solo su huella', !JSON.stringify(fila).includes(codigo) && !JSON.stringify(fila).includes(codigo.replace(/-/g, '')));
+  // Columnas que no puede elegir al crear.
+  for (const [columna, valor] of [['puede_invitar', true], ['caduca_en', '2099-01-01'], ['creada_por', a.id], ['usada_por', a.id], ['usada_en', '2099-01-01'], ['creada_en', '2000-01-01']]) {
+    r = await clienteC.from('invitaciones').insert({ codigo_hash: huella(codigoNuevo()), [columna]: valor });
+    comprobar(`un invitador no puede elegir ${columna}`, denegado(r), motivo(r));
+    r = await clienteC.from('invitaciones').update({ [columna]: valor }).eq('codigo_hash', huella(codigo));
+    comprobar(`ni cambiarlo (${columna})`, denegado(r), motivo(r));
+  }
+  r = await clienteC.from('invitaciones').insert({ codigo_hash: 'ABC' });
+  comprobar('una huella que no lo es se rechaza', !!r.error, motivo(r));
+  r = await clienteC.from('invitadores').delete().eq('usuario_id', idC);
+  comprobar('nadie se borra de invitadores por la API', denegado(r), motivo(r));
+  // A contra las de C.
+  r = await a.cliente.from('invitaciones').select('*');
+  comprobar('otro usuario no ve las invitaciones de C', !r.error && r.data.length === 0, motivo(r));
+  r = await a.cliente.from('invitaciones').delete().eq('codigo_hash', huella(codigo)).select();
+  comprobar('ni las borra', nada(r) && sql(`select count(*) from public.invitaciones where codigo_hash = ${literal(huella(codigo))}`) === '1', motivo(r));
+  r = await a.cliente.from('invitaciones').update({ puede_invitar: true }).eq('codigo_hash', huella(codigo));
+  comprobar('ni las cambia', denegado(r), motivo(r));
+  r = await a.cliente.from('invitadores').select('*').eq('usuario_id', idC);
+  comprobar('ni ve quién más puede invitar', !r.error && r.data.length === 0, motivo(r));
+  // Una usada no se borra.
+  const usada = codigoNuevo();
+  await clienteC.from('invitaciones').insert({ codigo_hash: huella(usada) });
+  const clienteD = nuevoCliente();
+  r = await alta(clienteD, correoNuevo('d'), usada);
+  comprobar('con la invitación de un invitador se crea la cuenta', !r.error && !!r.data.session, motivo(r));
+  r = await clienteD.from('invitadores').select('usuario_id');
+  comprobar('y esa cuenta no puede invitar', !r.error && r.data.length === 0, motivo(r));
+  r = await clienteC.from('invitaciones').delete().eq('codigo_hash', huella(usada)).select();
+  comprobar('una invitación usada no se puede borrar', nada(r) && sql(`select count(*) from public.invitaciones where codigo_hash = ${literal(huella(usada))}`) === '1', motivo(r));
+  // Cancelar.
+  r = await clienteC.from('invitaciones').delete().eq('codigo_hash', huella(codigo)).select();
+  comprobar('su dueño sí cancela una sin usar', !r.error && r.data.length === 1, motivo(r));
+  await rechazada('una invitación cancelada ya no vale', codigo);
 }
 
 // Ejecutamos.

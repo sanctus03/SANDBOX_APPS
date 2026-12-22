@@ -27,10 +27,10 @@ npm run typecheck   # tipos
 npm run lint        # estilo del código
 ```
 
-Las pruebas de seguridad de la base de datos (cada usuario solo ve lo suyo) necesitan un Supabase en marcha:
+Las pruebas de seguridad de la base de datos (cada usuario solo ve lo suyo, y sin invitación no hay cuenta) necesitan un Supabase en marcha:
 
 ```bash
-SUPABASE_URL=... SUPABASE_CLAVE_PUBLICA=... node supabase/pruebas/rls.mjs
+SUPABASE_URL=... SUPABASE_CLAVE_PUBLICA=... BD_LOCAL=postgres://... node supabase/pruebas/rls.mjs
 ```
 
 Con un proyecto que no sea local hacen falta además dos usuarios de prueba (ver el principio de `rls.mjs`).
@@ -65,7 +65,11 @@ No se pasa nada hasta que des el visto bueno. Cuando lo des:
 - `src/features/configuracion/`, `src/features/cuentas/FormularioCuenta.tsx`, `src/features/copia-seguridad/`.
 - `src/compartido/` (`CampoTexto.tsx`, `Pantalla.tsx`, `CabeceraCristal.tsx`, `idioma/en.ts`).
 - `web-app/preparar-web-app.mjs` (la política de seguridad que permite conectar con Supabase).
-- `package.json` (añade `@supabase/supabase-js`).
+- `package.json` (añade `@supabase/supabase-js`; la entrada `main` pasa a `index.js`).
+
+**Nuevo en la raíz, se copia**
+
+- `index.js` (recoge la invitación del enlace antes de que arranque la navegación).
 
 **Propio de la prueba, no se copia**
 
