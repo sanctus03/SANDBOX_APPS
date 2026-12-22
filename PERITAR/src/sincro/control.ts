@@ -1,5 +1,5 @@
 // =============================================================================
-// SINCRONIZACIÓN POR INTERNET (SANDBOX): QUIÉN, CUÁNDO Y EN QUÉ ESTADO
+// SINCRONIZACIÓN POR INTERNET: QUIÉN, CUÁNDO Y EN QUÉ ESTADO
 // -----------------------------------------------------------------------------
 // Los datos se guardan SIEMPRE primero en el dispositivo (almacen.ts). Si se ha
 // entrado en una cuenta, además se sincronizan con internet:
@@ -20,32 +20,30 @@ import { create } from 'zustand';
 import { NOMBRE_ALMACEN, useAlmacen } from '@/datos/almacen';
 import type { Datos } from '@/datos/tipos';
 // Piezas de la sincronización.
-import { CLAVE_SERVICIO, CLAVE_SINCRO, comprobarServicio, SERVICIO_DE_CONSTRUCCION, type Servicio } from './ajustes';
+import { CLAVE_SINCRO, SERVICIO } from './ajustes';
+import { datosDeCopiaPrevia, hacerCopiaPrevia, type CopiaPrevia } from './copia-previa';
 import { esSinConexion, textoError } from './errores';
 import { mismosDatos } from './mezcla';
 import { sincronizarUna, type Decision, type Marca } from './motor';
 import { crearCliente, escucharCambios, remotoDe } from './nube';
 
 // En qué situación está.
-export type Fase = 'sin-configurar' | 'fuera' | 'sincronizando' | 'sincronizado' | 'pendiente' | 'preguntar' | 'error';
+export type Fase = 'fuera' | 'sincronizando' | 'sincronizado' | 'pendiente' | 'preguntar' | 'error';
 
 interface EstadoSincro {
   fase: Fase;
   detalle: string; // Mensaje de error o de aviso.
   hora: Date | null; // Última sincronización correcta.
   correo: string; // Cuenta con la que se ha entrado ('' = ninguna).
-  servicio: Servicio | null; // Dirección y clave en uso.
 }
 
-export const useEstadoSincro = create<EstadoSincro>(() => ({ fase: 'sin-configurar', detalle: '', hora: null, correo: '', servicio: null }));
+export const useEstadoSincro = create<EstadoSincro>(() => ({ fase: 'fuera', detalle: '', hora: null, correo: '' }));
 const poner = (cambios: Partial<EstadoSincro>) => useEstadoSincro.setState(cambios);
 
 // Texto de la línea de estado.
 export function textoEstado({ fase, detalle, hora }: Pick<EstadoSincro, 'fase' | 'detalle' | 'hora'>): string {
   const reloj = hora ? `${hora.getHours()}:${String(hora.getMinutes()).padStart(2, '0')}` : '';
   switch (fase) {
-    case 'sin-configurar':
-      return 'Sin configurar: faltan la URL y la clave.';
     case 'fuera':
       return detalle || 'No has entrado: los datos solo están en este equipo.';
     case 'sincronizando':
@@ -123,11 +121,12 @@ async function unaPasada() {
     if (!sesion) {
       dejarCanal();
       marcaEnMemoria = null;
-      poner({ fase: 'fuera', correo: '' });
+      // Si había una cuenta abierta y ya no hay sesión, se avisa (con «Salir» no se llega aquí con correo).
+      if (useEstadoSincro.getState().correo) poner({ fase: 'error', detalle: 'Se ha cerrado la sesión: vuelve a entrar.', correo: '' });
       return;
     }
     const usuario = sesion.user.id;
-    const cuenta = `${useEstadoSincro.getState().servicio?.url}|${usuario}`;
+    const cuenta = `${SERVICIO.url}|${usuario}`;
     poner({ correo: sesion.user.email ?? '' });
     if (escuchando !== cuenta) {
       dejarCanal();
@@ -140,7 +139,15 @@ async function unaPasada() {
     // Mientras se espera la respuesta a la pregunta no se sincroniza.
     if (useEstadoSincro.getState().fase === 'preguntar' && !decision) return;
     poner({ fase: 'sincronizando', detalle: '' });
-    const resultado = await sincronizarUna({ remoto: remotoDe(actual, usuario), marca, decision, leerLocal, aplicarLocal, vigente });
+    const resultado = await sincronizarUna({
+      remoto: remotoDe(actual, usuario),
+      marca,
+      decision,
+      leerLocal,
+      aplicarLocal,
+      vigente,
+      copiaPrevia: (datos) => hacerCopiaPrevia(cuenta, datos),
+    });
     if (!vigente() || resultado.tipo === 'cancelado') return;
     if (resultado.tipo === 'preguntar') return poner({ fase: 'preguntar' });
     decisionPendiente = undefined;
@@ -182,31 +189,8 @@ export function decidir(decision: Decision): Promise<void> {
   return sincronizarAhora();
 }
 
-// Empieza a usar un servicio (dirección y clave).
-function usarServicio(servicio: Servicio) {
-  generacion++;
-  dejarCanal();
-  void cliente?.auth.stopAutoRefresh();
-  decisionPendiente = undefined;
-  marcaEnMemoria = null;
-  cliente = crearCliente(servicio);
-  poner({ servicio, fase: 'fuera', detalle: '', hora: null, correo: '' });
-  // Supabase avisa de entradas y salidas (también desde otra pestaña). Se actúa fuera del aviso, como pide su librería.
-  cliente.auth.onAuthStateChange(() => void setTimeout(() => void sincronizarAhora(), 0));
-}
-
-// Guarda la URL y la clave escritas en la app.
-export async function guardarServicio(url: string, clave: string): Promise<void> {
-  const servicio = comprobarServicio(url, clave);
-  // La sesión de un proyecto no vale en otro.
-  const anterior = useEstadoSincro.getState().servicio;
-  if (anterior && anterior.url !== servicio.url) await cliente?.auth.signOut({ scope: 'local' });
-  await AsyncStorage.setItem(CLAVE_SERVICIO, JSON.stringify(servicio));
-  usarServicio(servicio);
-}
-
 function clienteListo(): SupabaseClient {
-  if (!cliente) throw new Error('Primero guarda la URL y la clave.');
+  if (!cliente) throw new Error('La app todavía se está abriendo: prueba otra vez.');
   return cliente;
 }
 
@@ -223,21 +207,35 @@ export async function crearCuenta(correo: string, contrasena: string): Promise<s
   if (error) throw new Error(textoError(error));
   if (!data.session) {
     // Con la confirmación activada, un correo ya usado llega sin «identidades».
-    if (data.user?.identities?.length === 0) throw new Error('Ese correo ya tiene cuenta: pulsa «Entrar».');
+    if (data.user?.identities?.length === 0) throw new Error('Ya hay una cuenta con ese correo: pulsa Entrar.');
     return 'Cuenta creada. Confirma el correo que te ha llegado y pulsa «Entrar».';
   }
   await sincronizarAhora();
   return '';
 }
 
-// Salir: los datos se quedan en el equipo.
+// Salir: los datos se quedan en el equipo. Se olvida la base: así, lo que se borre aquí con la
+// sesión cerrada no se borra en internet al volver a entrar (si hay diferencias, se pregunta).
 export async function salir(): Promise<void> {
   generacion++;
   dejarCanal();
   decisionPendiente = undefined;
   marcaEnMemoria = null;
-  await cliente?.auth.signOut({ scope: 'local' });
+  // Primero el correo: así el aviso de «sesión cerrada» no salta al salir a propósito.
   poner({ fase: 'fuera', detalle: '', hora: null, correo: '' });
+  await cliente?.auth.signOut({ scope: 'local' });
+  await AsyncStorage.removeItem(CLAVE_SINCRO);
+}
+
+// Vuelve a poner en el equipo los datos de antes de sincronizar. Antes se sale de la cuenta, para
+// que lo de internet no se toque. Devuelve cómo deshacerlo.
+export async function recuperarCopiaPrevia(copia: CopiaPrevia): Promise<() => void> {
+  // Se comprueba antes de salir: si la copia está dañada, no se cambia nada.
+  const datos = datosDeCopiaPrevia(copia);
+  await salir();
+  const antes = leerLocal();
+  useAlmacen.getState().reemplazarTodo(datos);
+  return () => useAlmacen.getState().restaurarDatos(antes);
 }
 
 // Al cambiar algo en el dispositivo: pendiente y, 2 segundos después, sincronizar.
@@ -252,7 +250,6 @@ function alCambiarDatos() {
 
 // Arranca todo (con los datos del dispositivo ya leídos). Devuelve cómo pararlo.
 export function iniciarSincro(): () => void {
-  let parado = false;
   const probar = () => void sincronizarAhora();
   const dejarAlmacen = useAlmacen.subscribe(alCambiarDatos);
   const reloj = setInterval(probar, MS_PERIODO);
@@ -269,23 +266,16 @@ export function iniciarSincro(): () => void {
     window.addEventListener('online', probar);
     window.addEventListener('storage', otraPestana);
   }
-  // Servicio: el escrito en la app o, si no, el puesto al construir.
-  void (async () => {
-    try {
-      const guardado = JSON.parse((await AsyncStorage.getItem(CLAVE_SERVICIO)) ?? 'null') as Servicio | null;
-      const { url, clave } = guardado ?? SERVICIO_DE_CONSTRUCCION;
-      if (!parado && url && clave) {
-        usarServicio(comprobarServicio(url, clave));
-        probar();
-      }
-    } catch (error) {
-      poner({ fase: 'error', detalle: textoError(error) });
-    }
-  })();
+  cliente = crearCliente();
+  // Supabase avisa de entradas y salidas (también desde otra pestaña). Se actúa fuera del aviso, como pide su librería.
+  const { data: avisos } = cliente.auth.onAuthStateChange(() => void setTimeout(probar, 0));
+  probar();
   return () => {
-    parado = true;
     generacion++;
     dejarCanal();
+    avisos.subscription.unsubscribe();
+    void cliente?.auth.stopAutoRefresh();
+    cliente = null;
     clearInterval(reloj);
     clearTimeout(esperaCambio);
     dejarAlmacen();

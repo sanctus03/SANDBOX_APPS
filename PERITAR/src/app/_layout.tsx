@@ -19,7 +19,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 // Datos y tema.
 import { useDatosCargados } from '@/datos/almacen';
 import { useTema } from '@/compartido/tema';
-// SANDBOX: sincronización por internet.
+// Sincronización por internet (solo si se ha entrado en una cuenta).
 import { iniciarSincro } from '@/sincro/control';
 
 // Mantenemos la pantalla de arranque hasta que los datos estén listos (si falla, no pasa nada).

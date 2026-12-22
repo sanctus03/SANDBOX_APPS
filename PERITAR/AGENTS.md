@@ -12,8 +12,8 @@ App web (Expo + React Native web, TypeScript) que sustituye a la hoja de cálcul
 - Pantalla **Avisos**: los coches que han llegado a 1 semana, en «+1 mes», «+14 días» y «+1 semana» (cada uno solo en el más alto), separados por número de días, los más antiguos primero.
 - **Nunca** avisos ni recordatorios de citas (ni en la app ni programados).
 - Interfaz **escueta, fácil y rápida**. Diseño propio (no copiar el de Auren Finance).
-- Los datos se guardan en el dispositivo y, en esta sandbox, se pueden sincronizar con un proyecto de Supabase propio. Nunca se suben datos reales de coches o talleres al repositorio (las copias `coches-para-cerrar-copia-*.json` están en `.gitignore`).
-- Todos los nombres de almacenamiento empiezan por `peritar-sandbox-` (datos: `peritar-sandbox-datos`; también preferencias, documentos, sesión, sincronización y cachés), porque las apps de `sanctus03.github.io` comparten dominio. No los cambies ni uses los de la app real. La marca `"app": "coches-para-cerrar"` de las copias tampoco se cambia: así se pueden recuperar aquí copias de la real.
+- Los datos se guardan en el dispositivo y, solo si se ha entrado en una cuenta, además hay una copia en Supabase (mismo proyecto que la real, pero en la tabla `peritar_datos`, nunca `peritar_real`; una fila por usuario protegida con RLS; ver `supabase/esquema.sql`). Los archivos adjuntos no se suben. Nunca se suben datos reales de coches o talleres al repositorio (las copias `coches-para-cerrar-copia-*.json` están en `.gitignore`).
+- Todos los nombres de almacenamiento empiezan por `peritar-sandbox-` (datos: `peritar-sandbox-datos`; también preferencias, documentos, sincronización `peritar-sandbox-sincro-*`, novedades y cachés), porque las apps de `sanctus03.github.io` comparten dominio. No los cambies ni uses los de la app real. La marca `"app": "coches-para-cerrar"` de las copias tampoco se cambia: así se pueden recuperar aquí copias de la real.
 
 ## Reparto de modelos
 
@@ -23,8 +23,10 @@ Ver [CLAUDE.md](CLAUDE.md): Opus lidera y revisa, Haiku explora (`explorador`), 
 
 - `src/app/`: pantallas (Expo Router). Solo hay una: `index.tsx`.
 - `src/datos/`: tipos, almacén (zustand + AsyncStorage), cálculos puros y copia de seguridad, con sus pruebas.
+- `src/sincro/`: sincronización por internet (mezcla, motor, cliente de Supabase y control), con sus pruebas.
 - `src/compartido/`: tema (colores claro/oscuro) y componentes comunes.
-- `src/features/`: formularios de coche y taller, vistas de la lista, ventana de datos.
+- `src/features/`: formularios de coche y taller, vistas de la lista, ventana de datos, panel de Internet, novedades.
+- `supabase/`: SQL de la tabla de la sincronización.
 - `web-app/`: lo que convierte la exportación web en web app (iconos, manifiesto, service worker, CSP).
 
 ## Versiones

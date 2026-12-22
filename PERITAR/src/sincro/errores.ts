@@ -1,5 +1,5 @@
 // =============================================================================
-// ERRORES DE SUPABASE EN ESPAÑOL CLARO (SANDBOX)
+// ERRORES DE SUPABASE EN ESPAÑOL CLARO 
 // =============================================================================
 
 // Forma común de los errores (de la cuenta, de la base de datos o de la red).
@@ -22,16 +22,16 @@ export function esSinConexion(error: unknown): boolean {
 
 // Frases conocidas → explicación.
 const TRADUCCIONES: [RegExp, string][] = [
-  [/invalid login credentials/i, 'Correo o contraseña incorrectos.'],
-  [/email not confirmed/i, 'Falta confirmar el correo: abre el mensaje que te ha enviado Supabase y vuelve a pulsar «Entrar».'],
-  [/already registered|already been registered/i, 'Ese correo ya tiene cuenta: pulsa «Entrar».'],
+  [/invalid login credentials/i, 'Correo o contraseña incorrectos. Si creaste la cuenta en otro equipo, usa exactamente la misma contraseña.'],
+  [/email not confirmed/i, 'Falta confirmar el correo: abre el mensaje que te llegó al crear la cuenta (mira también el correo no deseado), pulsa su enlace y vuelve aquí a pulsar «Entrar».'],
+  [/already registered|already been registered/i, 'Ya hay una cuenta con ese correo: pulsa Entrar.'],
   [/password should be|weak password/i, 'La contraseña es demasiado corta o sencilla (al menos 6 caracteres).'],
   [/unable to validate email|invalid email|email address .* is invalid/i, 'El correo no parece válido.'],
-  [/signups? not allowed|signup is disabled/i, 'El proyecto no permite crear cuentas nuevas.'],
+  [/signups? not allowed|signup is disabled/i, 'Ahora mismo no se permite crear cuentas nuevas.'],
   [/rate limit|too many requests|for security purposes/i, 'Demasiados intentos seguidos: espera unos minutos.'],
-  [/invalid api key|no api key/i, 'La clave pública no es válida para esa URL.'],
-  [/PGRST205|42P01|could not find the table|relation .* does not exist/i, 'Falta crear la tabla: pega supabase/esquema.sql en el SQL Editor de Supabase.'],
-  [/42501|row-level security|permission denied/i, 'Sin permiso para guardar: vuelve a ejecutar supabase/esquema.sql.'],
+  [/invalid api key|no api key/i, 'El servicio de sincronización no ha aceptado la app.'],
+  [/PGRST205|42P01|could not find the table|relation .* does not exist/i, 'Falta la tabla en el servicio de sincronización (ver supabase/esquema.sql).'],
+  [/42501|row-level security|permission denied/i, 'Sin permiso para guardar en internet (ver supabase/esquema.sql).'],
 ];
 
 // Mensaje para enseñar.
