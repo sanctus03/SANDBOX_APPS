@@ -431,7 +431,12 @@ export function crearMotor({ servidor, cifrador, dispositivo, usuarioId, alCambi
       // ¿Salta?
       if (borrados.length >= FRENO_MINIMO && borrados.length >= vivos * FRENO_PROPORCION && !borrados.every((p) => confirmados.has(p.clave))) {
         // Se pregunta y no se sube nada.
-        publicar({ fase: 'confirmar-borrado', pendientes: pendientes.length, borrados: borrados.length });
+        // Cuántos de cada tipo, para decirlo con palabras normales.
+        const borradosPorTipo: EstadoVisible['borradosPorTipo'] = {};
+        // Uno más en su tipo por cada borrado.
+        for (const { tipo } of borrados) borradosPorTipo[tipo] = (borradosPorTipo[tipo] ?? 0) + 1;
+        // Lo publicamos.
+        publicar({ fase: 'confirmar-borrado', pendientes: pendientes.length, borrados: borrados.length, borradosPorTipo });
         // Fin.
         return;
       }

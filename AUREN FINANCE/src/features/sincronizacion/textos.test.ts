@@ -6,11 +6,13 @@
 // identificadores fijos para no duplicarse entre dispositivos.
 // =============================================================================
 
+// Idioma de los textos.
+import { fijarIdioma } from '@/compartido/idioma/traducir';
 // Almacén de datos.
 import { DATOS_INICIALES, idFijo, idIntereses, useAlmacen } from '@/datos/almacen';
 
 // Lo que se prueba.
-import { describirConflicto, describirEstado, nombreDispositivo } from './textos';
+import { describirConflicto, describirEstado, nombreDispositivo, resumenBorrado } from './textos';
 // Tipos.
 import type { Conflicto, EstadoVisible } from './tipos';
 
@@ -83,6 +85,33 @@ describe('textos de los conflictos', () => {
     expect(describirEstado(estado, 2).corto).toBe('2 por revisar');
     expect(describirEstado({ ...estado, fase: 'error', motivo: 'sesion' }, 2).corto).toBe('Error');
     expect(describirEstado({ ...estado, fase: 'pendiente', pendientes: 3 }, 0).corto).toBe('3 pendientes');
+  });
+
+  // La cabecera dice cuántos cambios esperan, con su singular.
+  it('dice el número sin conexión y usa el singular', () => {
+    // Estado base.
+    const estado: EstadoVisible = { fase: 'sin-conexion', pendientes: 3, borrados: 0, motivo: null, ultimaSync: null };
+    expect(describirEstado(estado, 0).corto).toBe('Sin conexión · 3');
+    expect(describirEstado({ ...estado, pendientes: 0 }, 0).corto).toBe('Sin conexión');
+    expect(describirEstado({ ...estado, fase: 'pendiente', pendientes: 1 }, 0).corto).toBe('1 pendiente');
+    // En inglés también.
+    fijarIdioma('en');
+    expect(describirEstado(estado, 0).corto).toBe('Offline · 3');
+    expect(describirEstado({ ...estado, fase: 'pendiente', pendientes: 1 }, 0).corto).toBe('1 pending');
+    expect(describirEstado({ ...estado, fase: 'pendiente', pendientes: 1 }, 0).largo).toBe('1 pending change');
+    fijarIdioma('es');
+  });
+
+  // El borrado masivo se cuenta por tipo.
+  it('describe un borrado masivo con palabras normales', () => {
+    expect(resumenBorrado(27, { movimiento: 16, cuenta: 4, recurrente: 7 })).toBe('4 cuentas, 16 movimientos, 7 fijos');
+    expect(resumenBorrado(2, { cuenta: 1, objetivo: 1 })).toBe('1 cuenta, 1 objetivo');
+    // Sin detalle, el total.
+    expect(resumenBorrado(33, undefined)).toBe('33 elementos');
+    // La cabecera ya no dice «Confirmar».
+    const estado: EstadoVisible = { fase: 'confirmar-borrado', pendientes: 12, borrados: 12, borradosPorTipo: { movimiento: 12 }, motivo: null, ultimaSync: null };
+    expect(describirEstado(estado, 0).corto).toBe('Borrado en pausa');
+    expect(describirEstado(estado, 0).largo).toBe('Se van a borrar: 12 movimientos. Decide qué hacer.');
   });
 });
 

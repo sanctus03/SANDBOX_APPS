@@ -23,7 +23,7 @@ import { buscarCategoria } from '@/features/movimientos/categorias';
 import type { Movimiento } from '@/features/movimientos/tipos';
 
 // Tipos de la sincronización.
-import type { Conflicto, Datos, EstadoVisible, MotivoError } from './tipos';
+import type { Conflicto, Datos, EstadoVisible, MotivoError, TipoRegistro } from './tipos';
 
 // -----------------------------------------------------------------------------
 // Nombre del dispositivo
@@ -77,6 +77,31 @@ export function textoPendientes(pendientes: number): string {
   return pendientes === 1 ? t('1 cambio pendiente') : t('{0} cambios pendientes', pendientes);
 }
 
+// Nombre de cada tipo en singular y en plural (en el orden en que se cuentan).
+const NOMBRES_TIPO: [TipoRegistro, () => string, () => string][] = [
+  ['cuenta', () => t('1 cuenta'), () => t('{0} cuentas')], // Cuentas.
+  ['movimiento', () => t('1 movimiento'), () => t('{0} movimientos')], // Movimientos.
+  ['recurrente', () => t('1 fijo'), () => t('{0} fijos')], // Ingresos mensuales y gastos fijos.
+  ['objetivo', () => t('1 objetivo'), () => t('{0} objetivos')], // Objetivos.
+  ['categoria', () => t('1 categoría'), () => t('{0} categorías')], // Categorías propias.
+  ['presupuesto', () => t('1 presupuesto'), () => t('{0} presupuestos')], // Presupuestos.
+  ['ignorada', () => t('1 suscripción descartada'), () => t('{0} suscripciones descartadas')], // Descartadas.
+  ['ajuste', () => t('1 ajuste'), () => t('{0} ajustes')], // Reparto y moneda.
+];
+
+// «4 cuentas, 16 movimientos, 7 fijos» (o «N elementos» si no se sabe de qué tipo son).
+export function resumenBorrado(total: number, porTipo: EstadoVisible['borradosPorTipo']): string {
+  // Una parte por cada tipo con algo, con su singular o plural.
+  const partes = NOMBRES_TIPO.flatMap(([tipo, uno, varios]) => {
+    // Cuántos hay de este tipo.
+    const n = porTipo?.[tipo] ?? 0;
+    // Sin ninguno no se nombra.
+    return n === 0 ? [] : [n === 1 ? uno() : varios().replace('{0}', String(n))];
+  });
+  // Juntas, separadas por comas.
+  return partes.length > 0 ? partes.join(', ') : t('{0} elementos', total);
+}
+
 // Pasa el estado del motor (y el número de conflictos) a palabras.
 export function describirEstado(estado: EstadoVisible, conflictos: number): EstadoEnPalabras {
   // Lo primero, los errores.
@@ -85,7 +110,7 @@ export function describirEstado(estado: EstadoVisible, conflictos: number): Esta
   }
   // Después, lo que espera una decisión: el borrado masivo...
   if (estado.fase === 'confirmar-borrado') {
-    return { icono: 'trash-outline', corto: t('Confirmar'), largo: t('Se van a borrar {0} elementos. Decide qué hacer.', estado.borrados), tono: 'aviso' };
+    return { icono: 'trash-outline', corto: t('Borrado en pausa'), largo: t('Se van a borrar: {0}. Decide qué hacer.', resumenBorrado(estado.borrados, estado.borradosPorTipo)), tono: 'aviso' };
   }
   // ...y los conflictos.
   if (conflictos > 0) {
@@ -95,13 +120,17 @@ export function describirEstado(estado: EstadoVisible, conflictos: number): Esta
   if (estado.fase === 'sin-conexion') {
     // Con o sin cambios esperando.
     const largo = estado.pendientes > 0 ? t('{0} · sin conexión. Se subirán al volver internet.', textoPendientes(estado.pendientes)) : t('Sin conexión. Puedes seguir trabajando.');
-    return { icono: 'cloud-offline-outline', corto: t('Sin conexión'), largo, tono: 'neutro' };
+    // En la cabecera, con el número de cambios que esperan.
+    const corto = estado.pendientes > 0 ? t('Sin conexión · {0}', estado.pendientes) : t('Sin conexión');
+    return { icono: 'cloud-offline-outline', corto, largo, tono: 'neutro' };
   }
   // Trabajando.
   if (estado.fase === 'sincronizando') return { icono: 'sync-outline', corto: t('Subiendo…'), largo: t('Sincronizando…'), tono: 'neutro' };
   // Cambios sin subir.
   if (estado.fase === 'pendiente') {
-    return { icono: 'cloud-upload-outline', corto: t('{0} pendientes', estado.pendientes), largo: textoPendientes(estado.pendientes), tono: 'neutro' };
+    // Singular o plural en la cabecera.
+    const corto = estado.pendientes === 1 ? t('1 pendiente') : t('{0} pendientes', estado.pendientes);
+    return { icono: 'cloud-upload-outline', corto, largo: textoPendientes(estado.pendientes), tono: 'neutro' };
   }
   // Parado (aún no ha empezado).
   if (estado.fase === 'parado') return { icono: 'pause-circle-outline', corto: t('En pausa'), largo: t('La sincronización está en pausa.'), tono: 'neutro' };

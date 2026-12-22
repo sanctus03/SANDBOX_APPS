@@ -116,7 +116,7 @@ export function TarjetaSincronizacion() {
 
   // Dibujamos la tarjeta.
   return (
-    <Tarjeta titulo={t('Sincronización')} icono="sync-outline">
+    <Tarjeta titulo={t('Tu cuenta')} icono="person-circle-outline">
       {/* Estado. */}
       <View style={estilos.fila} accessibilityLiveRegion="polite">
         <Icono nombre={palabras.icono} color={color} />

@@ -73,6 +73,7 @@ export function obtenerCliente(): SupabaseClient {
   if (cliente) return cliente;
   // Creamos el cliente.
   cliente = createClient(URL_SUPABASE, CLAVE_PUBLICA_SUPABASE, {
+    db: { retry: false }, // Sin reintentos propios: de eso se encarga el planificador (sin internet se sabe al momento).
     auth: {
       storage: almacenSesion, // La sesión, en la bóveda cifrada.
       storageKey: 'auren-prueba-sesion', // Nombre de la entrada.

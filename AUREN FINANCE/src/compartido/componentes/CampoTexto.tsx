@@ -93,7 +93,14 @@ const useEstilos = crearEstilos((c) => ({
   // Anillo rojo cuando hay error.
   cajaError: { boxShadow: `0 0 0 1.5px ${c.gasto}` },
   // La entrada ocupa todo el ancho disponible.
-  entrada: { flex: 1, paddingVertical: espacio.m, fontSize: tipografia.campo, color: c.texto, outlineWidth: 0 }, // 16 px: el iPhone no amplía la página al escribir.
+  entrada: {
+    flex: 1, // Ocupa el sitio libre.
+    paddingVertical: espacio.m, // Relleno vertical.
+    fontSize: tipografia.campo, // 16 px: el iPhone no amplía la página al escribir.
+    color: c.texto, // Color del texto.
+    outlineWidth: 0, // Sin contorno (móvil).
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null), // Web: sin el recuadro negro del navegador (el anillo del foco lo dibuja la caja).
+  },
   // Altura mínima si es de varias líneas.
   entradaMultilinea: { minHeight: 72, textAlignVertical: 'top' },
   // Sufijo en gris.

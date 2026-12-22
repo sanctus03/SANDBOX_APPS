@@ -60,7 +60,7 @@ export function IndicadorSync() {
 // Estilos del indicador.
 const useEstilos = crearEstilos(() => ({
   // Icono y texto en una cápsula.
-  capsula: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radio.total, paddingHorizontal: 8, paddingVertical: 5 },
+  capsula: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: radio.total, paddingHorizontal: 8, paddingVertical: 5 },
   // Letra pequeña.
   texto: { fontSize: 12, fontWeight: '700' },
 }));

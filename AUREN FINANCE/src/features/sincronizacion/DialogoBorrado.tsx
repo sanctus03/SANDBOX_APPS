@@ -23,13 +23,15 @@ import { t } from '@/compartido/idioma/traducir';
 import { confirmarBorrado, recuperarDeLaNube } from './controlador';
 // Estado de la sincronización.
 import { useSync } from './estadoSync';
+// Recuento por tipo en palabras.
+import { resumenBorrado } from './textos';
 
 // Componente DialogoBorrado.
 export function DialogoBorrado() {
   // Textos del modo actual.
   const { texto } = useTema();
   // Estado de la sincronización.
-  const { fase, borrados } = useSync((s) => s.visible);
+  const { fase, borrados, borradosPorTipo } = useSync((s) => s.visible);
   // ¿Se ha cerrado sin elegir? (se guarda cuántos eran).
   const [cerrado, setCerrado] = useState<number | null>(null);
   // Al salir de la espera, se olvida (así la próxima vez vuelve a salir).
@@ -37,7 +39,7 @@ export function DialogoBorrado() {
   // Hoja con las dos opciones.
   return (
     <HojaInferior visible={fase === 'confirmar-borrado' && cerrado !== borrados} titulo={t('¿Borrar en todas partes?')} onCerrar={() => setCerrado(borrados)}>
-      <Text style={texto.normal}>{t('Se van a borrar {0} elementos. Si es lo que quieres, se borrarán también en tus otros dispositivos.', borrados)}</Text>
+      <Text style={texto.normal}>{t('Se van a borrar: {0}. Si es lo que quieres, se borrarán también en tus otros dispositivos.', resumenBorrado(borrados, borradosPorTipo))}</Text>
       <Boton titulo={t('Recuperar desde la nube')} onPress={() => void recuperarDeLaNube()} />
       <Boton titulo={t('Borrar en todos los dispositivos')} variante="peligro" onPress={confirmarBorrado} />
     </HojaInferior>

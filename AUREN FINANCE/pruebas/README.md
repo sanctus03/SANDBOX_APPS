@@ -17,8 +17,8 @@ node pruebas/dos-dispositivos.mjs              # sirve dist-local él solo
 ## Contra una app ya publicada
 
 ```bash
-URL_APP=https://…/SANDBOX_APPS/auren-finance/ CORREO=… CONTRASENA=… node pruebas/dos-dispositivos.mjs
-# o varias cuentas (con 6 se ejecutan a la vez): CUENTAS="correo:clave,correo:clave"
+URL_APP=https://…/SANDBOX_APPS/AUREN-FINANCE/ CORREO=… CONTRASENA=… node pruebas/dos-dispositivos.mjs
+# o varias cuentas (con 13 se ejecutan a la vez): CUENTAS="correo:clave,correo:clave"
 ```
 
 **Borra todos los datos de las cuentas que le des.** Usa cuentas de prueba, nunca la tuya. Con cuentas dadas se omite la recuperación por correo y, si solo hay una, también «otra cuenta en el mismo dispositivo».
@@ -30,7 +30,7 @@ URL_APP=https://…/SANDBOX_APPS/auren-finance/ CORREO=… CONTRASENA=… node p
 | `CARPETA_DIST` | App exportada (por defecto `dist-local`). |
 | `CAPTURAS` | Dónde guardar las fotos (por defecto `/tmp/capturas-e2e`). |
 | `GRUPOS` | Repetir solo algunos: `GRUPOS=2,3`. |
-| `BASE_DATOS` | `postgres://…` para contar filas (solo lee). |
+| `BD_LOCAL` | `postgres://…` del Supabase local: contar filas y fotos y cerrar sesiones en el servidor. Sin ella esos pasos salen como omitidos. |
 | `MAILPIT` | Buzón de correos del Supabase local. |
 
 Las animaciones van desactivadas («reducir movimiento»), así que no se prueban. «Sin conexión» es la del navegador de Playwright (y, en la recarga, el servidor apagado), no el modo avión de un teléfono real.

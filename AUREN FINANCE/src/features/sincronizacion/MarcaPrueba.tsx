@@ -30,7 +30,7 @@ export function MarcaPrueba() {
 // Estilos de la marca.
 const useEstilos = crearEstilos(() => ({
   // Forma de cápsula.
-  capsula: { borderRadius: radio.total, paddingHorizontal: espacio.s, paddingVertical: 3 },
+  capsula: { borderRadius: radio.total, paddingHorizontal: espacio.s, paddingVertical: 3, alignItems: 'center' },
   // Letra pequeña.
   texto: { fontSize: 11, fontWeight: '700' },
 }));

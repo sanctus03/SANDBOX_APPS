@@ -164,6 +164,7 @@ export interface EstadoVisible {
   fase: FaseSync; // Situación.
   pendientes: number; // Cambios de este dispositivo sin subir.
   borrados: number; // Borrados en espera de confirmación.
+  borradosPorTipo?: Partial<Record<TipoRegistro, number>>; // De qué tipo son los borrados en espera (para decirlo con palabras).
   motivo: MotivoError | null; // Motivo del error.
   ultimaSync: string | null; // Última sincronización completa (fecha ISO).
 }

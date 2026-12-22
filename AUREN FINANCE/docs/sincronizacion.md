@@ -97,6 +97,8 @@ Un ciclo:
 
 Los cambios se suben en este orden: conflictos nuevos (así el aviso nunca llega después del cambio), cuentas y categorías, fijos, el resto; después los borrados al revés (primero lo que usa a otros, al final lo usado) y por último los conflictos resueltos. Así, si la subida se corta entre dos lotes, los demás dispositivos no reciben un movimiento que apunte a una cuenta que aún no existe.
 
+Las peticiones no se reintentan dentro de la librería (`db.retry: false`): sin internet se sabe al momento y los reintentos son solo los del planificador.
+
 Cuándo se lanza: al cambiar algo (800 ms de espera), al recibir el aviso en tiempo real, al volver la conexión, al volver a la app y cada 20 s con la app a la vista. Tras un error, espera creciente de 2 s a 60 s. Nunca hay dos ciclos a la vez.
 
 Una sola pestaña del mismo navegador puede tener la app abierta (Web Locks); la otra muestra «Usar aquí».
@@ -156,7 +158,7 @@ Al entrar en un dispositivo que ya tiene datos sin sincronizar:
 
 ## Qué ve el usuario
 
-`Sincronizado` · `Subiendo…` · `N cambios pendientes` (con «sin conexión» si toca) · `Error` con el motivo y **Reintentar** · `N por revisar` (conflictos). El indicador está en la cabecera de todas las pestañas y el detalle en Ajustes → Sincronización.
+`Sincronizado` · `Subiendo…` · `N cambios pendientes` (en la cabecera `N pendientes` o `Sin conexión · N`) · `Borrado en pausa` · `Error` con el motivo y **Reintentar** · `N por revisar` (conflictos). El indicador está en la cabecera de todas las pestañas y el detalle en Ajustes → Sincronización.
 
 ## Límites conocidos
 

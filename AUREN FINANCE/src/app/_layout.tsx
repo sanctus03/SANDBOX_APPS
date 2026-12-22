@@ -23,13 +23,15 @@
 // =============================================================================
 
 // Stack es el navegador de pantallas apiladas; ThemeProvider y los temas de navegación dan color a todo.
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
+// Botón «atrás» de la cabecera (para darle un nombre que se entienda).
+import { HeaderBackButton } from 'expo-router/react-navigation';
 // SplashScreen controla la pantalla de carga inicial.
 import * as SplashScreen from 'expo-splash-screen';
 // StatusBar controla la barra de estado del móvil (hora, batería...).
 import { StatusBar } from 'expo-status-bar';
 // useEffect ejecuta código cuando cambian ciertos valores; useMemo guarda cálculos; ReactNode es "algo que se dibuja".
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, type ComponentProps, type ReactNode } from 'react';
 // AppState avisa cuando la app pasa a primer plano; Platform dice si estamos en la web.
 import { AppState, Platform, StyleSheet, View } from 'react-native';
 // SafeAreaProvider mide los márgenes que el móvil reserva (barra de inicio, muesca, esquinas).
@@ -214,6 +216,16 @@ export default function LayoutRaiz() {
           headerStyle: { backgroundColor: fondoPantallas }, // Cabecera transparente (web) o del color del fondo (móvil).
           headerShadowVisible: false, // Sin línea de sombra bajo la cabecera.
           headerTintColor: colores.primario, // Color del botón "atrás".
+          headerBackTitle: t('Volver'), // Nombre del botón "atrás" en el móvil (no el interno «(pestanas)»).
+          // En la web el lector de pantalla diría «(pestanas), back»: usamos el mismo botón con la etiqueta «Volver».
+          ...(Platform.OS === 'web'
+            ? {
+                // Recibe lo mismo que el botón de siempre (si se puede volver, su color y su dirección).
+                headerLeft: (props: { canGoBack?: boolean; tintColor?: ComponentProps<typeof HeaderBackButton>['tintColor']; href?: string }) =>
+                  // Solo cuando hay una pantalla a la que volver.
+                  props.canGoBack ? <HeaderBackButton tintColor={props.tintColor} href={props.href} onPress={() => router.back()} accessibilityLabel={t('Volver')} /> : null,
+              }
+            : null),
           headerTitleStyle: { color: colores.texto, fontWeight: '800' }, // Título en negrita.
           contentStyle: { backgroundColor: fondoPantallas }, // Fondo de las pantallas.
         }}

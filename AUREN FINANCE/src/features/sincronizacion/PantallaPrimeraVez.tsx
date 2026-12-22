@@ -64,7 +64,7 @@ export function PantallaPrimeraVez() {
   return (
     <MarcoSesion titulo={t('Tus datos de este dispositivo')} explicacion={t('Antes de hacer nada se ha guardado una copia previa en este dispositivo.')}>
       {resumen ? (
-        <Tarjeta titulo={t('Qué hay en cada sitio')} icono="git-compare-outline">
+        <Tarjeta titulo={nubeVacia ? t('Qué se va a subir') : t('Qué hay en cada sitio')} icono="git-compare-outline">
           {nombres.map(([tipo, nombre]) => {
             // Recuento de este tipo.
             const r = resumen.porTipo[tipo];
@@ -73,7 +73,10 @@ export function PantallaPrimeraVez() {
             return (
               <View key={tipo} style={estilos.fila}>
                 <Text style={texto.normal}>{nombre}</Text>
-                <Text style={texto.secundario}>{t('{0} solo aquí · {1} en los dos · {2} solo en la nube', r.nuevosAqui, r.yaEstaban, r.soloNube)}</Text>
+                <Text style={texto.secundario}>
+                  {/* Con la cuenta vacía no hay nada «en los dos» ni «solo en la nube» que contar. */}
+                  {nubeVacia ? t('{0} para subir', r.nuevosAqui) : t('{0} solo aquí · {1} en los dos · {2} solo en la nube', r.nuevosAqui, r.yaEstaban, r.soloNube)}
+                </Text>
               </View>
             );
           })}

@@ -49,7 +49,7 @@ export const APP = conTema('app', [
     id: 'datos-ejemplo',
     preguntas: ['¿Cómo pruebo la app con datos de ejemplo?', 'Cargar datos de ejemplo', 'Datos de prueba', 'Quiero ver la app con ejemplos', 'Modo demo', '¿Qué son los datos de ejemplo?'],
     claves: ['ejemplo', 'prueba', 'demo'],
-    respuesta: 'Ve a **Ajustes → Datos → Cargar datos de ejemplo** (o, si aún no tienes cuentas, al botón **Probar con datos de ejemplo** de Inicio). Se cargan cuentas, un sueldo, gastos fijos y gastos del mes para que veas cómo funciona todo. **Ojo**: sustituyen tus datos actuales; si ya tienes datos, guarda antes una copia de seguridad.',
+    respuesta: 'Ve a **Ajustes → Datos → Cargar datos de ejemplo** (o, si aún no tienes cuentas, al botón **Usar datos de ejemplo** de Inicio). Se cargan cuentas, un sueldo, gastos fijos y gastos del mes para que veas cómo funciona todo. **Ojo**: sustituyen tus datos actuales; si ya tienes datos, guarda antes una copia de seguridad.',
     ir: 'ajustes',
     relacionadas: ['borrar-todo', 'copia-guardar'],
   },

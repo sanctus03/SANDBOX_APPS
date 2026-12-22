@@ -23,11 +23,11 @@ try {
 }
 
 // ---------------------------------------------------------------- Configuración
-const CARPETA_WEB = '/SANDBOX_APPS/auren-finance/';
+const CARPETA_WEB = '/SANDBOX_APPS/AUREN-FINANCE/';
 const DIST = path.resolve(process.env.CARPETA_DIST ?? 'dist-local'); // App exportada (si no se da URL_APP).
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/capturas-e2e';
 const MAILPIT = process.env.MAILPIT ?? 'http://127.0.0.1:54324';
-const BASE_DATOS = process.env.BASE_DATOS ?? ''; // postgres://… (opcional, solo lectura).
+const BASE_DATOS = process.env.BD_LOCAL ?? process.env.BASE_DATOS ?? ''; // postgres://… (opcional): contar filas y revocar sesiones.
 const SOLO = process.env.GRUPOS?.split(',').map(Number); // Para repetir solo algunos grupos.
 const ESPERA = Number(process.env.ESPERA ?? 15000); // Máximo por condición (ms).
 // Cuentas ya creadas: CUENTAS="correo:clave,correo2:clave2" o CORREO y CONTRASENA.
@@ -141,7 +141,8 @@ function vigilar(dispositivo, pagina) {
     const csp = /Content Security Policy|Trusted|Refused to/i.test(texto);
     // Fallos de red provocados por la propia prueba (sin conexión, 500 forzado, clave mala).
     const esperado = /ERR_INTERNET_DISCONNECTED|ERR_NETWORK_CHANGED|ERR_CONNECTION_REFUSED|ERR_FAILED|status of (400|500)|WebSocket/i.test(texto);
-    if (csp || !esperado) avisosConsola.push(`${dispositivo.nombre}: ${texto.slice(0, 250)}`);
+    const revocada = dispositivo.permite403 && /status of 403/.test(texto); // La sesión borrada a propósito.
+    if (csp || (!esperado && !revocada)) avisosConsola.push(`${dispositivo.nombre}: ${texto.slice(0, 250)}`);
   };
   pagina.on('console', (m) => m.type() === 'error' && anotar(`${m.text()} ${m.location().url ?? ''}`));
   pagina.on('pageerror', (e) => anotar(`pageerror ${e.message}`));
@@ -723,7 +724,8 @@ async function grupo4(usuario, otro) {
     await meterInventados(c);
     const r = await acceder(c.p, usuario, { foto: undefined });
     exigir(r.destino === 'primera', `después de entrar sale «${r.destino}» en vez del resumen`);
-    await ver(texto(c.p, /\d+ solo aquí/));
+    await ver(texto(c.p, /^\d+ para subir$/));
+    exigir((await c.p.getByText(/en los dos|solo en la nube/).count()) === 0, "con la nube vacía no debe hablar de «en los dos»");
     await capturar(c.p, 'movil-primera-vez');
     await boton(c.p, /^(Subir a mi cuenta|Unir y subir)$/).click();
     await sincronizado(c.p);
@@ -884,6 +886,471 @@ async function grupo5(usuario) {
   }, []);
 }
 
+// ---------------------------------------------------------------- Ayudas de los grupos 6 a 11
+// Consulta a la base del Supabase local (solo con BD_LOCAL).
+const sql = (consulta) => execFileSync('psql', [BASE_DATOS, '-tAc', consulta]).toString().trim();
+const literal = (valor) => `'${valor.replace(/'/g, "''")}'`; // Texto entre comillas para SQL.
+const idUsuario = (correo) => `(select id from auth.users where email = ${literal(correo)})`; // Su id.
+// Fotos cifradas que hay en el almacén del usuario.
+const fotosEnAlmacen = (correo) => Number(sql(`select count(*) from storage.objects where bucket_id = 'tickets' and name like ${idUsuario(correo)}::text || '/%'`));
+const esperarAlmacen = async (correo, n) => {
+  await hasta(() => fotosEnAlmacen(correo) === n, `el almacén no llega a ${n} fotos`);
+};
+
+// Una foto JPEG inventada, dibujada en el propio navegador.
+async function fotoInventada(p) {
+  const base64 = await p.evaluate(() => {
+    const lienzo = document.createElement('canvas');
+    lienzo.width = 600;
+    lienzo.height = 900;
+    const c = lienzo.getContext('2d');
+    c.fillStyle = '#fdfaf0';
+    c.fillRect(0, 0, 600, 900);
+    c.fillStyle = '#222';
+    c.font = '40px sans-serif';
+    ['TICKET INVENTADO', 'Pan ........ 1,20', 'Leche ...... 0,95', 'TOTAL ...... 2,15'].forEach((t, i) => c.fillText(t, 40, 100 + i * 80));
+    return lienzo.toDataURL('image/jpeg', 0.8).split(',')[1];
+  });
+  return Buffer.from(base64, 'base64');
+}
+
+const miniatura = (p, n = 1) => visible(p.getByLabel(`Ver la foto ${n}`, { exact: true }));
+
+// Adjunta una foto a un movimiento usando el selector de archivos, como una persona.
+async function adjuntarFoto(p, nota) {
+  await pestana(p, 'Movimientos');
+  await fila(p, nota).click();
+  const selector = p.waitForEvent('filechooser');
+  await boton(p, 'Añadir foto').click();
+  await (await selector).setFiles({ name: 'ticket.jpg', mimeType: 'image/jpeg', buffer: await fotoInventada(p) });
+  await ver(miniatura(p));
+  await boton(p, 'Guardar').click();
+  await ver(fila(p, nota));
+}
+
+// Abre un movimiento hasta que tenga las fotos esperadas (lo de otro dispositivo tarda un poco).
+async function abrirConFotos(p, nota, cuantas) {
+  await hasta(async () => {
+    await pestana(p, 'Movimientos');
+    await fila(p, nota).click();
+    await ver(boton(p, 'Eliminar movimiento'), 3000);
+    await p.waitForTimeout(150);
+    if ((await p.getByLabel(/^Ver la foto \d$/).filter({ visible: true }).count()) === cuantas) return true;
+    await p.goBack();
+    return false;
+  }, `«${nota}» no llega a tener ${cuantas} fotos`);
+}
+
+// La foto del visor se ha descifrado y es una imagen de verdad.
+async function verEnVisor(p) {
+  await miniatura(p).click();
+  const foto = visible(p.getByLabel('Foto del ticket', { exact: true }));
+  await ver(foto);
+  await hasta(() => foto.evaluate((e) => (e.matches('img') ? e : e.querySelector('img'))?.naturalWidth > 0), 'la foto no se dibuja');
+}
+
+// Deja en un dispositivo sin sesión los datos que haya apuntado con otra cuenta, como si nunca se hubiera
+// sincronizado: borra de su almacén local la identidad, la sesión y el estado del motor.
+async function olvidarSesionLocal(d, url) {
+  await d.p.waitForTimeout(1200); // Que acabe de guardar.
+  // Primero se sale de la app (para que no vuelva a escribir lo que se borra) a un archivo de la misma web.
+  await d.p.goto(`${url}manifest.webmanifest`);
+  await d.p.evaluate(async () => {
+    const bd = await new Promise((ok, mal) => { const r = indexedDB.open('auren-prueba-boveda'); r.onsuccess = () => ok(r.result); r.onerror = mal; });
+    await new Promise((ok, mal) => {
+      const t = bd.transaction('boveda', 'readwrite');
+      for (const clave of ['llaveSync', 'sesionSync', 'estadoSync', 'copiaPrevia']) t.objectStore('boveda').delete(clave);
+      t.oncomplete = ok;
+      t.onerror = mal;
+    });
+    bd.close();
+  });
+  await d.p.goto(url);
+}
+
+async function meterDatosInventados(d) {
+  await boton(d.p, 'Meter datos inventados en este dispositivo').click();
+  await ver(texto(d.p, /Datos inventados listos/));
+}
+
+// Cuántas filas hay con esa nota (primero espera a que la pantalla de Movimientos esté dibujada).
+async function filasDe(p, nota) {
+  await ver(boton(p, 'Apuntar'));
+  return p.getByRole('button', { name: new RegExp(`^${escapar(nota)} `) }).filter({ visible: true }).count();
+}
+
+async function cerrarSesion(p) {
+  await enAjustes(p);
+  await boton(p, 'Cerrar sesión').click();
+}
+
+// ---------- Grupo 6: fotos de tickets ----------
+async function grupo6(usuario) {
+  const servidor = await urlPropia();
+  const [a, b] = await pareja('g6', usuario, servidor);
+  const ambas = [a.p, b.p];
+  const [uno, dos] = ['Recibo Lirio', 'Recibo Clavel'].map(secreto);
+
+  await comprobar(17, 'Foto adjuntada a un gasto en A se ve en B en el visor', async () => {
+    await crearCuentaBancaria(a.p, secreto('Fotos Coral'), '300');
+    await apuntar(a.p, 'Gasto', '2,15', uno);
+    await apuntar(a.p, 'Gasto', '3,25', dos);
+    await adjuntarFoto(a.p, uno);
+    return propagacion(async () => {
+      await abrirConFotos(b.p, uno, 1);
+      await verEnVisor(b.p);
+      await capturar(b.p, 'ordenador-visor-foto');
+      await boton(b.p, 'Cerrar').click();
+    });
+  }, ambas);
+  if (BASE_DATOS) await comprobar(17, 'La foto está en el almacén (cifrada, una sola)', () => esperarAlmacen(usuario.correo, 1));
+  else omitir(17, 'La foto está en el almacén', 'sin BD_LOCAL');
+
+  await comprobar(17, 'Quitar la foto en B la quita de A', async () => {
+    // B sigue en el formulario del gasto.
+    await boton(b.p, 'Quitar la foto 1').click();
+    await boton(b.p, 'Guardar').click();
+    await ver(fila(b.p, uno));
+    return propagacion(() => abrirConFotos(a.p, uno, 0));
+  }, ambas);
+  if (BASE_DATOS) await comprobar(17, 'La foto quitada desaparece del almacén', () => esperarAlmacen(usuario.correo, 0));
+  else omitir(17, 'La foto quitada desaparece del almacén', 'sin BD_LOCAL');
+
+  await comprobar(17, 'Foto hecha sin conexión: queda pendiente y se sube al volver', async () => {
+    await pestana(a.p, 'Movimientos'); // A estaba en el formulario del otro gasto.
+    await sincronizado(a.p);
+    await desconectar(a);
+    await adjuntarFoto(a.p, dos);
+    await esperarEstado(a.p, /Sin conexión · \d/);
+    if (BASE_DATOS) exigir(fotosEnAlmacen(usuario.correo) === 0, 'se ha subido sin conexión');
+    await conectar(a);
+    await sincronizado(a.p);
+    if (BASE_DATOS) await esperarAlmacen(usuario.correo, 1);
+    await abrirConFotos(b.p, dos, 1);
+    await verEnVisor(b.p);
+    await boton(b.p, 'Cerrar').click();
+  }, ambas);
+}
+
+// ---------- Grupo 7: borrar en todos los dispositivos ----------
+async function grupo7(usuario) {
+  const servidor = await urlPropia();
+  const [a, b] = await pareja('g7', usuario, servidor);
+  const ambas = [a.p, b.p];
+  const ejemplo = 'Menú del día';
+
+  await comprobar(18, '«Borrar en todos los dispositivos» llega a B', async () => {
+    await enAjustes(a.p);
+    await boton(a.p, 'Cargar datos de ejemplo').click();
+    await pestana(b.p, 'Movimientos');
+    await ver(fila(b.p, ejemplo));
+    await sincronizado(a.p);
+    await enAjustes(a.p);
+    await boton(a.p, 'Borrar todos los datos').click();
+    const dialogo = a.p.getByRole('dialog');
+    await ver(dialogo.getByText(/Se van a borrar: \d+ cuentas?, \d+ movimientos?, \d+ fijos?/));
+    // La cabecera queda detrás de la ventana: se busca por su etiqueta.
+    exigir((await a.p.locator('[aria-label^="Sincronización: Borrado en pausa"]').count()) > 0, 'la cabecera no dice «Borrado en pausa»');
+    await capturar(a.p, 'movil-borrado-por-tipo');
+    await boton(dialogo, 'Borrar en todos los dispositivos').click();
+    await sincronizado(a.p);
+    return propagacion(async () => {
+      await pestana(b.p, 'Inicio');
+      await ver(boton(b.p, 'Añadir mi primera cuenta'));
+    });
+  }, ambas);
+
+  await comprobar(18, 'Lo borrado en masa no reaparece tras recargar y sincronizar', async () => {
+    for (const d of [a, b]) {
+      await d.p.reload();
+      for (let i = 0; i < 2; i++) {
+        await enAjustes(d.p);
+        await boton(d.p, 'Sincronizar ahora').click();
+        await sincronizado(d.p);
+      }
+      await pestana(d.p, 'Movimientos');
+      await noVer(d.p.getByRole('button', { name: new RegExp(`^${ejemplo} `) }));
+      await ver(boton(d.p, 'Apuntar')); // La pantalla ya está dibujada.
+      exigir((await contarFilas(d.p)) === 0, `${d.nombre}: han reaparecido movimientos`);
+      await pestana(d.p, 'Inicio');
+      await ver(boton(d.p, 'Añadir mi primera cuenta'));
+    }
+    await capturar(a.p, 'movil-inicio-vacio');
+    await capturar(b.p, 'ordenador-inicio-vacio');
+  }, ambas);
+}
+
+// ---------- Grupo 8: primera subida con lo mismo apuntado a mano (ids distintos) ----------
+async function grupo8(usuario, temporal) {
+  const servidor = await urlPropia();
+  const a = await abrirDispositivo('g8-A', 'movil', servidor);
+  const b = await abrirDispositivo('g8-B', 'ordenador', servidor);
+  const cuenta = secreto('Gemela Onix');
+  const gasto = secreto('Cafe Repetido');
+  // La misma cuenta y los mismos dos gastos idénticos, tecleados en cada uno.
+  const apuntarTodo = async (d) => {
+    await crearCuentaBancaria(d.p, cuenta, '200');
+    for (let i = 0; i < 2; i++) await apuntar(d.p, 'Gasto', '1,40', gasto);
+    exigir((await filasDe(d.p, gasto)) === 2, `${d.nombre}: no hay dos gastos`);
+  };
+
+  await comprobar(19, 'Mismo contenido con ids distintos: la primera subida no duplica', async () => {
+    await acceder(a.p, usuario);
+    await sincronizado(a.p);
+    if (CUENTAS.length) await vaciarCuenta(a);
+    await apuntarTodo(a);
+    await sincronizado(a.p);
+    // B lo apunta con otra cuenta y luego se le quita la sesión sin tocar sus datos.
+    await acceder(b.p, temporal);
+    await sincronizado(b.p);
+    if (CUENTAS.length) await vaciarCuenta(b);
+    await apuntarTodo(b);
+    await sincronizado(b.p);
+    await olvidarSesionLocal(b, servidor.url);
+    const r = await acceder(b.p, usuario, { alta: false });
+    exigir(r.destino === 'primera', `sale «${r.destino}» en vez del resumen`);
+    await ver(texto(b.p, /0 solo aquí · 2 en los dos · 0 solo en la nube/));
+    await ver(texto(b.p, /0 solo aquí · 1 en los dos · 0 solo en la nube/));
+    await capturar(b.p, 'ordenador-primera-vez-gemelos');
+    await boton(b.p, 'Unir y subir').click();
+    await sincronizado(b.p);
+    for (const d of [a, b]) {
+      await enAjustes(d.p);
+      await boton(d.p, 'Sincronizar ahora').click();
+      await sincronizado(d.p);
+      await pestana(d.p, 'Movimientos');
+      await ver(fila(d.p, gasto));
+      exigir((await filasDe(d.p, gasto)) === 2, `${d.nombre}: hay ${await filasDe(d.p, gasto)} gastos (deberían ser 2)`);
+      await pestana(d.p, 'Inicio');
+      await ver(saldo(d.p, cuenta, '197,20'));
+      exigir((await d.p.getByRole('button', { name: new RegExp(`^${cuenta}: `) }).filter({ visible: true }).count()) === 1, `${d.nombre}: cuenta duplicada`);
+    }
+  }, [a.p, b.p]);
+}
+
+// ---------- Grupo 9: el resto de botones ----------
+async function grupo9(usuario) {
+  const servidor = await urlPropia();
+  const a = await abrirDispositivo('g9-A', 'movil', servidor);
+  const c = await abrirDispositivo('g9-C', 'ordenador', servidor);
+  const ambas = [a.p, c.p];
+  const [nube, sube, pierde] = ['Nube Malva', 'Sale Subiendo', 'Se Pierde Lila'].map(secreto);
+
+  await comprobar(20, '«Usar solo lo de la nube» sustituye lo del dispositivo y no sube nada suyo', async () => {
+    await acceder(a.p, usuario);
+    await sincronizado(a.p);
+    if (CUENTAS.length) await vaciarCuenta(a);
+    await crearCuentaBancaria(a.p, secreto('Botones Jade'), '100');
+    await apuntar(a.p, 'Gasto', '6,00', nube);
+    await sincronizado(a.p);
+    await meterDatosInventados(c);
+    const r = await acceder(c.p, usuario, { alta: false });
+    exigir(r.destino === 'primera', `sale «${r.destino}» en vez del resumen`);
+    await boton(c.p, 'Usar solo lo de la nube').click();
+    await sincronizado(c.p);
+    await pestana(c.p, 'Movimientos');
+    await ver(fila(c.p, nube));
+    exigir((await contarFilas(c.p)) === 1, 'C conserva datos suyos');
+    await enAjustes(a.p);
+    await boton(a.p, 'Sincronizar ahora').click();
+    await sincronizado(a.p);
+    await pestana(a.p, 'Movimientos');
+    await ver(fila(a.p, nube));
+    const enA = await a.p.getByRole('button', { name: /[−+][\d.]+,\d\d\s€$/ }).filter({ visible: true }).evaluateAll((es) => es.map((e) => e.getAttribute('aria-label') ?? e.innerText));
+    exigir(enA.length === 1, `a la nube ha llegado algo de C: ${enA.join(' / ')}`);
+  }, ambas);
+
+  await comprobar(21, '«Dejar como está» cierra el conflicto en los dos con el valor puesto', async () => {
+    await pestana(c.p, 'Movimientos');
+    await desconectar(a, c);
+    await editar(a.p, nube, { importe: '7,00' });
+    await editar(c.p, nube, { importe: '8,00' });
+    await conectar(a);
+    await sincronizado(a.p);
+    await conectar(c);
+    await esperarEstado(c.p, /1 por revisar/);
+    await revisarCambios(c);
+    await boton(c.p, 'Dejar como está').click();
+    await ver(texto(c.p, 'No hay nada por revisar.'));
+    for (const d of [a, c]) {
+      await pestana(d.p, 'Movimientos'); // Primero a una pestaña: ahí está el indicador.
+      await sincronizado(d.p);
+      await ver(filaCon(d.p, nube, '7,00'));
+    }
+  }, ambas);
+
+  await comprobar(21, '«Dejarlo borrado» cierra el conflicto y sigue borrado en los dos', async () => {
+    await desconectar(a, c);
+    await borrar(a.p, nube);
+    await editar(c.p, nube, { importe: '9,00' });
+    await conectar(a);
+    await sincronizado(a.p);
+    await conectar(c);
+    await esperarEstado(c.p, /1 por revisar/);
+    await revisarCambios(c);
+    await boton(c.p, 'Dejarlo borrado').click();
+    await ver(texto(c.p, 'No hay nada por revisar.'));
+    for (const d of [a, c]) {
+      await pestana(d.p, 'Movimientos'); // Primero a una pestaña: ahí está el indicador.
+      await sincronizado(d.p);
+      exigir((await filasDe(d.p, nube)) === 0, `${d.nombre}: ha reaparecido`);
+    }
+  }, ambas);
+
+  await comprobar(22, '«Subir y salir» sube lo pendiente y cierra la sesión', async () => {
+    await pestana(a.p, 'Movimientos');
+    await desconectar(c);
+    await apuntar(c.p, 'Gasto', '4,40', sube);
+    await cerrarSesion(c.p);
+    await ver(texto(c.p, /Tienes 1 cambio pendiente/));
+    await conectar(c);
+    await boton(c.p, 'Subir y salir').click();
+    await ver(boton(c.p, 'Entrar'));
+    await ver(filaCon(a.p, sube, '4,40'));
+  }, ambas);
+
+  await comprobar(22, '«Salir y perderlos» cierra sin subir y lo perdido no aparece en ningún sitio', async () => {
+    await acceder(c.p, usuario, { alta: false });
+    await sincronizado(c.p);
+    await desconectar(c);
+    await apuntar(c.p, 'Gasto', '5,50', pierde);
+    await cerrarSesion(c.p);
+    await ver(texto(c.p, /Tienes 1 cambio pendiente/));
+    await boton(c.p, 'Salir y perderlos').click();
+    await ver(boton(c.p, 'Entrar'));
+    await conectar(c);
+    await acceder(c.p, usuario, { alta: false });
+    await sincronizado(c.p);
+    for (const d of [c, a]) {
+      await pestana(d.p, 'Movimientos');
+      await ver(fila(d.p, sube));
+      exigir((await filasDe(d.p, pierde)) === 0, `${d.nombre}: aparece lo que se iba a perder`);
+    }
+  }, ambas);
+}
+
+// ---------- Grupo 10: código de bloqueo ----------
+async function grupo10(usuario) {
+  const servidor = await urlPropia();
+  const [a, b] = await pareja('g10', usuario, servidor);
+  const ambas = [a.p, b.p];
+  const PIN = '739164'; // Inventado.
+  const [antes, durante, despues] = ['Antes Candado', 'Durante Candado', 'Despues Candado'].map(secreto);
+  const teclear = async (p) => {
+    for (const cifra of PIN) await boton(p, cifra).click();
+  };
+  // Con la app bloqueada no se ve ni se lee nada de dentro.
+  const nadaALaVista = async (p) => {
+    await ver(texto(p, 'Introduce tu código'));
+    const cuerpo = await p.locator('body').innerText();
+    exigir(![antes, durante, 'Dinero total', 'Movimientos', '€'].some((t) => cuerpo.includes(t)), 'con la app bloqueada se ve algo');
+    exigir((await p.getByRole('tab').count()) === 0, 'con la app bloqueada se pueden leer las pestañas');
+  };
+
+  await comprobar(23, 'Con código puesto: bloqueada no se ve nada, y al desbloquear sigue sincronizando', async () => {
+    await apuntar(a.p, 'Gasto', '1,10', antes);
+    await enAjustes(a.p);
+    await boton(a.p, 'Poner código').click();
+    await ver(texto(a.p, 'Elige un código de 6 cifras'));
+    await teclear(a.p);
+    await ver(texto(a.p, 'Repite el código'));
+    await teclear(a.p);
+    await boton(a.p, 'Bloquear ahora').click();
+    await nadaALaVista(a.p);
+    await capturar(a.p, 'movil-bloqueada');
+    await pestana(b.p, 'Movimientos');
+    await apuntar(b.p, 'Gasto', '2,20', durante);
+    await sincronizado(b.p);
+    await nadaALaVista(a.p);
+    await teclear(a.p);
+    await pestana(a.p, 'Movimientos');
+    await ver(fila(a.p, durante));
+    await apuntar(a.p, 'Gasto', '3,30', despues);
+    await ver(fila(b.p, despues));
+    await sincronizado(a.p);
+  }, ambas);
+
+  await comprobar(23, 'Al reabrir pide el código y después sincroniza', async () => {
+    await a.p.reload();
+    await nadaALaVista(a.p);
+    await teclear(a.p);
+    await sincronizado(a.p);
+    await pestana(b.p, 'Movimientos');
+    await editar(a.p, despues, { importe: '3,40' });
+    await ver(filaCon(b.p, despues, '3,40'));
+  }, ambas);
+}
+
+// ---------- Grupo 11: sesión revocada y corte justo durante una subida ----------
+async function grupo11(usuario) {
+  const servidor = await urlPropia();
+  const [a, b] = await pareja('g11', usuario, servidor);
+  const ambas = [a.p, b.p];
+  const [cortado, pendiente] = ['Corte Violeta', 'Revocada Azucena'].map(secreto);
+  const SUBIDA = /\/rest\/v1\/rpc\/subir_cambios/;
+
+  // La subida llega al servidor, pero la respuesta se pierde.
+  async function conRespuestaPerdida(hacer) {
+    let cortes = 0;
+    await a.contexto.route(SUBIDA, async (ruta) => {
+      await ruta.fetch(); // El servidor la recibe y la acepta.
+      cortes++;
+      await ruta.abort('internetdisconnected'); // Y el dispositivo no se entera.
+    });
+    await hacer();
+    await hasta(() => cortes > 0, 'no se ha intentado subir');
+    await a.contexto.unroute(SUBIDA);
+    // «Sin conexión» dura unos 2 s hasta el reintento, así que solo se espera al final.
+    await sincronizado(a.p);
+  }
+  const sinDuplicados = async () => {
+    for (const d of [a, b]) {
+      await sincronizado(d.p); // «Sincronizado» (no «por revisar»).
+      await pestana(d.p, 'Movimientos');
+      await ver(fila(d.p, cortado));
+      exigir((await filasDe(d.p, cortado)) === 1, `${d.nombre}: hay ${await filasDe(d.p, cortado)} «${cortado}»`);
+    }
+  };
+
+  await comprobar(24, 'Corte justo después de que el servidor acepte un alta: sin duplicados ni conflicto', async () => {
+    await pestana(b.p, 'Movimientos');
+    await conRespuestaPerdida(() => apuntar(a.p, 'Gasto', '12,34', cortado));
+    await sinDuplicados();
+  }, ambas);
+  await comprobar(24, 'Lo mismo al editar: un solo valor y sin conflicto', async () => {
+    await conRespuestaPerdida(() => editar(a.p, cortado, { importe: '43,21' }));
+    await sinDuplicados();
+    for (const d of [a, b]) await ver(filaCon(d.p, cortado, '43,21'));
+  }, ambas);
+
+  if (!BASE_DATOS) return omitir(25, 'Sesión revocada en el servidor', 'sin BD_LOCAL');
+  await comprobar(25, 'Sesión revocada: pide entrar de nuevo y conserva lo que estaba sin subir', async () => {
+    a.permite403 = true; // El servidor responderá 403 a la sesión borrada.
+    // Los datos no pueden subir (el resto de internet sí va).
+    await a.contexto.route(/\/rest\/v1\//, (ruta) => ruta.abort('internetdisconnected'));
+    await apuntar(a.p, 'Gasto', '8,88', pendiente);
+    await esperarEstado(a.p, /Sin conexión · 1/);
+    await a.p.waitForTimeout(1000); // Que quede guardado.
+    // Solo la sesión de A (la del móvil); la de B sigue.
+    sql(`delete from auth.sessions where user_id = ${idUsuario(usuario.correo)} and user_agent like '%iPhone%'`);
+    await a.p.reload();
+    await ver(boton(a.p, 'Entrar'));
+    await ver(texto(a.p, /Se ha cerrado la sesión/));
+    exigir((await a.p.getByRole('tab').count()) === 0, 'sin sesión se ven pestañas');
+    await capturar(a.p, 'movil-sesion-revocada');
+    await a.contexto.unroute(/\/rest\/v1\//);
+    await pestana(b.p, 'Movimientos');
+    exigir((await filasDe(b.p, pendiente)) === 0, 'el cambio se había subido antes de tiempo');
+    const r = await acceder(a.p, usuario, { alta: false });
+    exigir(r.destino === 'dentro', `sale «${r.destino}»`);
+    await sincronizado(a.p);
+    await pestana(a.p, 'Movimientos');
+    await ver(filaCon(a.p, pendiente, '8,88'));
+    await ver(filaCon(b.p, pendiente, '8,88'));
+    exigir((await filasDe(b.p, pendiente)) === 1, 'duplicado en B');
+  }, ambas);
+}
+
 // =============================================================================
 // EJECUCIÓN
 // =============================================================================
@@ -898,12 +1365,18 @@ const grupos = [
   () => grupo3(cuenta(2)),
   () => grupo4(cuenta(3), CUENTAS.length === 1 ? null : cuenta(4)),
   () => grupo5(cuenta(5)),
+  () => grupo6(cuenta(6)),
+  () => grupo7(cuenta(7)),
+  () => grupo8(cuenta(8), cuenta(9)),
+  () => grupo9(cuenta(10)),
+  () => grupo10(cuenta(11)),
+  () => grupo11(cuenta(12)),
 ].map((grupo, i) => async () => {
   if (SOLO && !SOLO.includes(i + 1)) return;
   await comprobar(`g${i + 1}`, `Grupo ${i + 1} completo sin interrupciones`, grupo);
 });
 // Con pocas cuentas reales, los grupos van en fila para no pisarse.
-if (CUENTAS.length && CUENTAS.length < 6) for (const g of grupos) await g();
+if (CUENTAS.length && CUENTAS.length < 13) for (const g of grupos) await g();
 else await Promise.all(grupos.map((g) => g()));
 
 await comprobar(15, 'Nada sale en claro por la red (notas, cuentas, importes, contraseñas)', async () => {
