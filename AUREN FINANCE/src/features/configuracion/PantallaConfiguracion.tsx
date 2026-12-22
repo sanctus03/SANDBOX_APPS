@@ -47,6 +47,8 @@ import { TarjetaApariencia } from './TarjetaApariencia';
 import { TarjetaEfectos } from './TarjetaEfectos';
 // Tarjeta de estado (logo, versión y protección) y la versión corta.
 import { TarjetaEstado, versionCorta } from './TarjetaEstado';
+// Tarjeta de la sincronización entre dispositivos.
+import { TarjetaSincronizacion } from '@/features/sincronizacion/TarjetaSincronizacion';
 // Tarjeta del idioma.
 import { TarjetaIdioma } from './TarjetaIdioma';
 // Tarjeta de «Inicio a tu gusto».
@@ -86,7 +88,7 @@ export default function PantallaConfiguracion() {
     // Pedimos confirmación porque se sustituyen los datos actuales.
     const aceptado = await confirmar(
       t('Cargar datos de ejemplo'), // Título.
-      t('Se sustituirán todos tus datos actuales por un ejemplo para que puedas explorar la app.'), // Mensaje.
+      t('Se sustituirán tus datos por un ejemplo, también en tus otros dispositivos.'), // Mensaje.
       t('Cargar'), // Texto del botón.
     );
     // Si acepta, cargamos.
@@ -98,7 +100,7 @@ export default function PantallaConfiguracion() {
     // Pedimos confirmación porque no se puede deshacer.
     const aceptado = await confirmar(
       t('Borrar todos los datos'), // Título.
-      t('Se eliminarán tus cuentas, movimientos, ingresos, gastos fijos y ajustes. No se puede deshacer.'), // Mensaje.
+      t('Se eliminarán tus cuentas, movimientos, ingresos, gastos fijos y ajustes, también en tus otros dispositivos. No se puede deshacer.'), // Mensaje.
       t('Borrar todo'), // Texto del botón.
     );
     // Si acepta, borramos.
@@ -118,6 +120,10 @@ export default function PantallaConfiguracion() {
       {/* ---------- 0. Estado de la app ---------- */}
       <TarjetaEstado />
 
+      {/* ---------- Sincronización ---------- */}
+      <Apartado titulo={t('Sincronización')} />
+      <TarjetaSincronizacion />
+
       {/* ---------- 1. Tu dinero ---------- */}
       <Apartado
         titulo={t('Tu dinero')}
@@ -134,7 +140,7 @@ export default function PantallaConfiguracion() {
       <TarjetaPersonalizarInicio />
 
       {/* ---------- 3. Seguridad y privacidad ---------- */}
-      <Apartado titulo={t('Seguridad y privacidad')} explicacion={t('Protege la app con un código. Tus datos se guardan cifrados en este dispositivo.')} />
+      <Apartado titulo={t('Seguridad y privacidad')} explicacion={t('Protege la app con un código. Tus datos se guardan cifrados.')} />
       <TarjetaSeguridad />
       <TarjetaPrivacidad />
 
@@ -151,7 +157,7 @@ export default function PantallaConfiguracion() {
           <Icono nombre="shield-checkmark-outline" color={colores.primario} />
           {/* Texto. */}
           <Text style={[texto.normal, estilos.flexible]}>
-            {t('Todo se guarda solo en este dispositivo y cifrado. La app no se conecta a tu banco ni a ningún servidor: solo, si tú la activas, guarda una copia cifrada en tu Dropbox.')}</Text>
+            {t('Tus datos se guardan cifrados en este dispositivo y en tu cuenta: el servidor no puede leerlos. La app no se conecta a tu banco.')}</Text>
         </View>
         {/* Cargar ejemplo. */}
         <Boton titulo={t('Cargar datos de ejemplo')} icono="flask-outline" variante="secundario" onPress={ejemplo} />

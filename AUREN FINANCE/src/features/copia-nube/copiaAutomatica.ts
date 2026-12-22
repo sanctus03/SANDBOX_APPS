@@ -11,12 +11,11 @@
 //
 // Las pantallas leen cómo va todo con el hook useCopiaNube.
 // Solo funciona en la web app (con cifrado): en la app nativa no se muestra.
+// En la versión de prueba de la sincronización está apagada (ver NUBE_DISPONIBLE).
 // =============================================================================
 
 // Configuración de la app (para saber la carpeta de la web).
 import Constants from 'expo-constants';
-// Plataforma (web, iOS o Android).
-import { Platform } from 'react-native';
 // Almacén de estado sencillo.
 import { create } from 'zustand';
 
@@ -24,8 +23,6 @@ import { create } from 'zustand';
 import { DATOS_INICIALES, useAlmacen, type DatosGuardados } from '@/datos/almacen';
 // Bóveda: llave, secretos cifrados (contraseña de la copia y sesión de Dropbox).
 import { alDesbloquear, CLAVES, esperarLlave, leerContrasenaCopia, leerSecreto, llaveActual, olvidarSecreto, recordarSecreto } from '@/features/seguridad/boveda';
-// ¿Se puede cifrar en este dispositivo?
-import { cifradoDisponible } from '@/features/seguridad/cifrado';
 // Traducción de los textos al idioma elegido.
 import { t } from '@/compartido/idioma/traducir';
 // Copias diarias (para ordenar las de la nube).
@@ -49,8 +46,10 @@ const CLAVE_ESTADO = 'auric-nube-estado';
 // Minutos que vale un inicio de sesión empezado (después, el verificador se tira).
 const CADUCIDAD_PKCE_MS = 15 * 60_000;
 
-// ¿Hay copia en la nube en este dispositivo? (solo en la web app y con cifrado).
-export const NUBE_DISPONIBLE = Platform.OS === 'web' && typeof window !== 'undefined' && cifradoDisponible();
+// APAGADA en esta versión de prueba: usa la misma "App key" que la app real y, al conectarla,
+// escribiría y borraría copias en la misma carpeta de tu Dropbox. La prueba no debe tocarla.
+// (Además, la política de seguridad de la web ya no permite conectar con Dropbox.)
+export const NUBE_DISPONIBLE: boolean = false;
 
 // Lo que las pantallas ven de la copia en la nube.
 export interface EstadoNube extends EstadoMotor {

@@ -1,7 +1,7 @@
 // =============================================================================
 // TARJETA "COPIA DE SEGURIDAD" (EN CONFIGURACIÓN)
 // -----------------------------------------------------------------------------
-// Tus datos solo viven en este dispositivo. Esta tarjeta permite:
+// Además de la sincronización, puedes tener copias tuyas. Esta tarjeta permite:
 //   - Guardar una copia CIFRADA: pide una contraseña, cifra todos tus datos con
 //     ella y abre el menú "Compartir" para guardarla en Archivos, iCloud
 //     Drive... Sin la contraseña, el archivo no deja ver nada. La contraseña
@@ -241,7 +241,7 @@ export function TarjetaCopiaSeguridad() {
     <Tarjeta titulo={t('Copia de seguridad')} icono="cloud-upload-outline">
       {/* Explicación. */}
       <Text style={texto.secundario}>
-        {t('Tus datos solo están en este dispositivo. Guarda una copia cifrada de vez en cuando para no perderlos si cambias de móvil o se borran los datos del navegador.')}</Text>
+        {t('Guarda una copia cifrada de vez en cuando: sirve aunque pierdas el acceso a tu cuenta.')}</Text>
       {/* Botón para guardar la copia (primero pide la contraseña). */}
       <Boton titulo={cifradoDisponible() ? t('Guardar copia cifrada') : t('Guardar copia de seguridad')} icono="download-outline" onPress={empezarGuardado} />
       {/* Botón para recuperar una copia (solo donde se puede elegir un archivo). */}

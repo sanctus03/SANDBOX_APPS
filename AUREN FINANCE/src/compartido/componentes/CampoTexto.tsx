@@ -8,7 +8,7 @@
 // useState guarda si el campo tiene el foco (para dibujar su anillo).
 import { useState } from 'react';
 // Componentes y tipos de React Native.
-import { Platform, Text, TextInput, View, type KeyboardTypeOptions, type ViewStyle } from 'react-native';
+import { Platform, Text, TextInput, View, type KeyboardTypeOptions, type TextInputProps, type ViewStyle } from 'react-native';
 
 // Valores del tema visual.
 import { crearEstilos, espacio, radio, tipografia, useTema } from '../tema';
@@ -24,10 +24,14 @@ interface Props {
   ayuda?: string; // Texto de ayuda gris debajo de la caja.
   sufijo?: string; // Texto fijo a la derecha, por ejemplo '€' o '%'.
   multilinea?: boolean; // Si es true, permite varias líneas.
+  secreto?: boolean; // Si es true, oculta lo escrito (contraseñas).
+  autocompletar?: TextInputProps['autoComplete']; // Qué puede rellenar el gestor de contraseñas.
+  sinCorreccion?: boolean; // Si es true, sin mayúsculas ni autocorrección (correo, códigos).
+  onEnviar?: () => void; // Al pulsar «Intro».
 }
 
 // Componente CampoTexto.
-export function CampoTexto({ etiqueta, valor, onCambiar, placeholder, teclado, error, ayuda, sufijo, multilinea }: Props) {
+export function CampoTexto({ etiqueta, valor, onCambiar, placeholder, teclado, error, ayuda, sufijo, multilinea, secreto, autocompletar, sinCorreccion, onEnviar }: Props) {
   // Colores y textos del modo actual.
   const { colores, texto } = useTema();
   // Estilos del modo actual.
@@ -50,6 +54,11 @@ export function CampoTexto({ etiqueta, valor, onCambiar, placeholder, teclado, e
           placeholderTextColor={colores.textoSecundario} // Color del texto de ejemplo.
           keyboardType={teclado} // Tipo de teclado.
           multiline={multilinea} // Varias líneas o una.
+          secureTextEntry={secreto} // Oculta las contraseñas.
+          autoComplete={autocompletar} // Pista para el gestor de contraseñas.
+          autoCapitalize={sinCorreccion ? 'none' : undefined} // Sin mayúscula automática.
+          autoCorrect={sinCorreccion ? false : undefined} // Sin autocorrección.
+          onSubmitEditing={onEnviar} // «Intro».
           accessibilityLabel={etiqueta} // Nombre del campo para lectores de pantalla.
           onFocus={() => setEnfocado(true)} // Al entrar, se enciende el anillo.
           onBlur={() => setEnfocado(false)} // Al salir, se apaga.

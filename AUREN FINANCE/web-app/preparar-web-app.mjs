@@ -12,6 +12,8 @@
 //      SEGURIDAD DE CONTENIDOS (CSP): una lista de lo único que la página puede
 //      cargar y ejecutar. Cualquier otra cosa (código inyectado, scripts de
 //      otras webs, envíos de datos a otros servidores) la bloquea el navegador.
+//      El único servidor de fuera al que la app puede enviar datos es su
+//      proyecto de Supabase (para la sincronización, con todo ya cifrado).
 //   4. Crea el "service worker" (sw.js) que guarda una copia de la app en el
 //      móvil para que abra rápido y funcione sin conexión.
 //   5. Crea 404.html, una copia de index.html que GitHub Pages muestra cuando
@@ -57,6 +59,21 @@ const web = expo.web ?? {};
 const BASE = (process.env.CARPETA_WEB || expo.experiments?.baseUrl || '').replace(/\/$/, '');
 
 // -----------------------------------------------------------------------------
+// Proyecto de Supabase (el mismo que usa la app: src/features/sincronizacion/configuracion.ts)
+// -----------------------------------------------------------------------------
+// Datos del proyecto guardados en el repositorio.
+const PROYECTO = JSON.parse(readFileSync(join(RAIZ, 'src', 'features', 'sincronizacion', 'proyecto.json'), 'utf8'));
+// Dirección: la variable de entorno (la misma con la que se exporta la app) o, si no, la del archivo.
+// Ojo: un archivo .env solo lo lee Expo; para probar en local hay que definir la variable en la terminal.
+const SUPABASE = new URL(process.env.EXPO_PUBLIC_SUPABASE_URL || PROYECTO.url);
+// ¿Es http? Solo se usa para pruebas en el propio ordenador.
+const ES_HTTP = SUPABASE.protocol === 'http:';
+// Cualquier otra cosa que no sea http o https es un error de configuración.
+if (!ES_HTTP && SUPABASE.protocol !== 'https:') throw new Error('La dirección de Supabase tiene que empezar por https:// (o http:// en pruebas locales)');
+// Las dos direcciones permitidas: la normal y la del tiempo real (WebSocket seguro, o sin cifrar en local).
+const ORIGENES_SUPABASE = `${SUPABASE.origin} ${ES_HTTP ? 'ws' : 'wss'}://${SUPABASE.host}`;
+
+// -----------------------------------------------------------------------------
 // Política de seguridad de contenidos (CSP)
 // -----------------------------------------------------------------------------
 // Cada línea dice de dónde puede venir cada tipo de cosa. 'self' = solo de esta
@@ -69,15 +86,15 @@ export const CSP = [
   "style-src 'self' 'unsafe-inline'", // Estilos: React Native Web los crea al vuelo (los estilos no ejecutan código).
   "img-src 'self' data: blob:", // Imágenes: de esta web o creadas en el propio móvil.
   "font-src 'self' data:", // Tipos de letra e iconos.
-  // Conexiones: con esta web y, solo para la copia automática (ya cifrada) si la activas, con Dropbox.
-  "connect-src 'self' https://api.dropboxapi.com https://content.dropboxapi.com",
+  // Conexiones: con esta web y con el proyecto de Supabase de la sincronización (lo que viaja va cifrado).
+  `connect-src 'self' ${ORIGENES_SUPABASE}`,
   "worker-src 'self'", // Service worker: solo el nuestro.
   "manifest-src 'self'", // Manifiesto de la web app.
   "frame-src https://www.tradingview-widget.com https://s.tradingview.com", // Marcos: solo los gráficos de mercados de TradingView.
   "object-src 'none'", // Nada de plugins antiguos (Flash, etc.).
   "base-uri 'self'", // Nadie puede cambiar la dirección base de la página.
   "form-action 'none'", // Ningún formulario puede enviar datos a otra web.
-  'upgrade-insecure-requests', // Todo por https.
+  ...(ES_HTTP ? [] : ['upgrade-insecure-requests']), // Todo por https (salvo en pruebas locales, con Supabase en http).
   // Tipos de confianza (1.7.5): nada de HTML ni código escrito como texto (innerHTML, document.write, eval...);
   // solo se carga código de esta web, a través de la política "default" de iniciar-web-app.js.
   "require-trusted-types-for 'script'",

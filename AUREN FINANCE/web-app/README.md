@@ -1,17 +1,10 @@
-# Web app (instalar en el iPhone sin App Store)
+# Web app de la prueba
 
-Esta carpeta contiene todo lo necesario para publicar **Auren Finance** como una **web app**: una página web que, al añadirla a la pantalla de inicio del iPhone, se abre como una app normal (con su icono, a pantalla completa y sin las barras de Safari), funciona **sin conexión** y guarda los datos **solo en el iPhone**.
+Esta carpeta convierte la app en una **web app**: una página que se puede añadir a la pantalla de inicio del móvil, se abre a pantalla completa y funciona sin conexión.
 
-La app se publica gratis en **GitHub Pages** cada vez que se actualiza la rama `main` (lo hace el flujo [`.github/workflows/publicar-web.yml`](../.github/workflows/publicar-web.yml)).
+Es la **versión de prueba** (`Auren Prueba`): no es la app real ni comparte datos con ella, y su icono lleva la banda «PRUEBA». Usa solo datos inventados. Desde este repositorio no se publica sola en ningún sitio.
 
-## Cómo instalarla en el iPhone
-
-1. Abre la dirección de la app en **Safari**: <https://sanctus03.github.io/Auren_Finance/>
-2. Pulsa el botón **Compartir** (el cuadrado con una flecha hacia arriba).
-3. Elige **Añadir a pantalla de inicio** y pulsa **Añadir**.
-4. Abre la app siempre desde el nuevo icono **Auren Finance**.
-
-> Importante: los datos de la app abierta desde el icono son **distintos** de los de Safari. Usa siempre el icono. Para pasar datos de un sitio a otro (o a otro móvil), usa **Ajustes → Copia de seguridad**.
+La política de seguridad (CSP) solo deja enviar datos al proyecto de Supabase de la prueba. La copia automática en Dropbox está apagada.
 
 ## Archivos
 
@@ -22,11 +15,12 @@ La app se publica gratis en **GitHub Pages** cada vez que se actualiza la rama `
 | `iniciar-web-app.js` | Programa de arranque de la web. Al publicar se guarda como `iniciar-web-app-<huella>.js` (la huella cambia con su contenido), para que ningún service worker antiguo lo encuentre en su copia vieja. |
 | `iconos/` | Iconos de la app para la pantalla de inicio (iPhone y Android). |
 | `logo-fuente.png` | Logo original (la "A" verde con un gráfico de barras sobre fondo oscuro). De él salen todos los iconos. |
+| `marcar-iconos-prueba.py` | Pone la banda «PRUEBA» en los iconos de la web y el favicon, partiendo de los originales de `iconos-originales/`. |
 | `generar-iconos.py` | Script que crea, a partir del logo, los iconos de la web app, el favicon, el logo de la cabecera de Inicio (`assets/logo.png`) y los iconos de la app nativa. Solo hace falta si cambia el logo. |
 
 ## Nombre al guardarla en la pantalla de inicio
 
-Al añadir la web a la pantalla de inicio, el icono se llama **Auren Finance**. Ese nombre sale de `app.json` (`expo.web.name` y `expo.web.shortName`) y solo se usa ahí (manifiesto y etiqueta `apple-mobile-web-app-title`). Dentro de la app, la cabecera de Inicio muestra el logo.
+El icono se llama **Auren Prueba**. Ese nombre sale de `app.json` (`expo.web.name` y `expo.web.shortName`).
 
 ## Cómo se genera la web app
 
@@ -34,14 +28,9 @@ Al añadir la web a la pantalla de inicio, el icono se llama **Auren Finance**. 
 npm run web:exportar
 ```
 
-Esta orden hace dos cosas:
+Exporta la web a `dist/` (`expo export -p web`) y añade lo de web app (`preparar-web-app.mjs`). La carpeta de publicación sale de `app.json` (`experiments.baseUrl`) o de la variable `CARPETA_WEB`.
 
-1. `expo export -p web` convierte la app en una web normal dentro de `dist/`.
-2. `node web-app/preparar-web-app.mjs` la convierte en web app.
-
-La carpeta donde se publica (`/Auren_Finance`) sale del **nombre del repositorio**: el flujo de publicación la pasa en `CARPETA_WEB` y la leen `app.config.js` y `preparar-web-app.mjs`. Si el repositorio cambia de nombre, basta con volver a publicar (pestaña *Actions → Publicar web app → Run workflow*) y la app se genera para la dirección nueva. En el ordenador se usa la de `app.json` (`experiments.baseUrl`).
-
-Para probarla en el ordenador: `npx expo serve` y abre la dirección que indica, añadiendo `/Auren_Finance/` al final.
+Si cambias los iconos con `generar-iconos.py`, copia los nuevos a `iconos-originales/` y vuelve a ejecutar `marcar-iconos-prueba.py`.
 
 ## Pantallas con esquinas redondeadas y barra de inicio (iPhone)
 

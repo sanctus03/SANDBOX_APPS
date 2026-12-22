@@ -69,8 +69,8 @@ export function TarjetaEstado() {
         />
         {/* Face ID / huella (solo si está activado). */}
         {biometriaActiva ? <Chapa icono="finger-print" texto={t('Face ID')} color={colores.ingreso} /> : null}
-        {/* Solo en este dispositivo. */}
-        <Chapa icono="phone-portrait-outline" texto={t('Solo en tu móvil')} color={colores.primario} />
+        {/* Sincronizado entre dispositivos. */}
+        <Chapa icono="sync-outline" texto={t('En tus dispositivos')} color={colores.primario} />
       </View>
       {/* Consejo si no hay código. */}
       {!codigoActivo && SEGURIDAD_DISPONIBLE ? (

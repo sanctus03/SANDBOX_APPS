@@ -34,6 +34,9 @@ import { anchoMaximo, crearEstilos, espacio } from '../tema';
 import { ALTO_CABECERA, ALTO_CABECERA_LOGO, CabeceraCristal, UMBRAL_LOGO, UMBRAL_TITULO } from '../cristal/CabeceraCristal';
 // Fondo con el aura (solo en el móvil).
 import { FondoAura } from '../cristal/FondoAura';
+// Indicador de sincronización y marca de versión de prueba (cabecera de las pestañas).
+import { IndicadorSync } from '@/features/sincronizacion/IndicadorSync';
+import { MarcaPrueba } from '@/features/sincronizacion/MarcaPrueba';
 // Animación de entrada.
 import { Aparecer } from '../efectos/Aparecer';
 // Hueco que ocupa la barra de pestañas flotante.
@@ -161,7 +164,33 @@ export function Pantalla({ children, flotante, titulo, centro, accion }: Props) 
         </View>
       </ScrollView>
       {/* Barra compacta de cristal (pestañas): transparente en reposo. */}
-      {conCabecera ? <CabeceraCristal titulo={titulo} centro={centro} derecha={accion} conFondo={bajado} /> : null}
+      {conCabecera ? (
+        <CabeceraCristal
+          titulo={titulo} // Título pequeño.
+          centro={centro} // Logo.
+          izquierda={
+            !enPestanas ? undefined : centro ? ( // Fuera de las pestañas no hay nada a la izquierda.
+              <View style={estilos.apilado}>
+                <MarcaPrueba />
+                <IndicadorSync />
+              </View> // Con logo en el centro (Inicio) van uno encima de otro, para no taparlo.
+            ) : (
+              <MarcaPrueba />
+            )
+          } // «Prueba» (y en Inicio también el estado).
+          derecha={
+            enPestanas && !centro ? (
+              <View style={estilos.derecha}>
+                <IndicadorSync />
+                {accion}
+              </View>
+            ) : (
+              accion
+            )
+          } // Estado de la sincronización y botón de la pantalla.
+          conFondo={bajado} // Cristal.
+        />
+      ) : null}
       {/* Elemento flotante, si lo hay. */}
       {flotante}
     </View>
@@ -172,6 +201,10 @@ export function Pantalla({ children, flotante, titulo, centro, accion }: Props) 
 const useEstilos = crearEstilos((c) => ({
   // Ocupa todo el alto disponible; transparente para que se vea el aura.
   contenedor: { flex: 1, backgroundColor: 'transparent' },
+  // «Prueba» y el indicador apilados a la izquierda del logo.
+  apilado: { alignItems: 'flex-start', gap: 2 },
+  // Indicador y botón de la cabecera en fila.
+  derecha: { flexDirection: 'row', alignItems: 'center', gap: espacio.s },
   // Margen lateral del contenido (arriba y abajo se calculan según la cabecera y la barra).
   contenido: { paddingHorizontal: espacio.l },
   // Fila del título grande, con el mismo ancho máximo que la columna.

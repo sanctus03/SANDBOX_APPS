@@ -86,7 +86,16 @@ Un ciclo:
 5. **Freno de borrado masivo**: si se van a borrar 10 o más registros que además son el 30 % o más de los vivos en `base`, no se sube nada y se pregunta (`confirmar-borrado`): borrar en todos los dispositivos o recuperar desde la nube.
 6. **Subir** en lotes de 200. Antes de enviar se guarda `enCurso`. Aceptados: pasan a `base`. Rechazados: vuelta al paso 1 (máximo 6 vueltas).
 
-`enCurso` evita falsos conflictos: si se corta la conexión después de que el servidor acepte, en la siguiente bajada llega nuestro propio cambio; si coincide con lo que teníamos en curso, se toma como `base` y no como cambio ajeno.
+### `enCurso`: lo enviado y el diario
+
+`enCurso` guarda dos cosas, las dos para aguantar un corte a medias:
+
+- **Lo enviado sin confirmar** (clave `tipo:id`). Si se corta la conexión después de que el servidor acepte, en la siguiente bajada llega nuestro propio cambio; si coincide con lo que teníamos en curso, se toma como `base` y no como un cambio ajeno.
+- **El diario de una bajada**. Antes de escribir en la app lo recién bajado se apunta, por cada registro, qué había aquí (`antes:`), qué hay en el servidor (`fusion:`) y qué se va a escribir (`hecho:`). Si la app se cierra entre guardar los datos y guardar la `base`, al volver se comparan los datos con el diario: lo que llegó a escribirse se da por aplicado y no se fusiona otra vez (por ejemplo, para no sumar dos veces una aportación a un objetivo).
+
+### La subida va por dependencias
+
+Los cambios se suben en este orden: conflictos nuevos (así el aviso nunca llega después del cambio), cuentas y categorías, fijos, el resto; después los borrados al revés (primero lo que usa a otros, al final lo usado) y por último los conflictos resueltos. Así, si la subida se corta entre dos lotes, los demás dispositivos no reciben un movimiento que apunte a una cuenta que aún no existe.
 
 Cuándo se lanza: al cambiar algo (800 ms de espera), al recibir el aviso en tiempo real, al volver la conexión, al volver a la app y cada 20 s con la app a la vista. Tras un error, espera creciente de 2 s a 60 s. Nunca hay dos ciclos a la vez.
 
@@ -111,7 +120,7 @@ LLAVE DE DATOS (AES-256, aleatoria) ─AES-GCM──► registros
 
 `supabase/migrations`. Tres tablas en `public`, todas con RLS y la regla `usuario_id = (select auth.uid())`; `anon` no tiene ningún permiso.
 
-- `llaves (usuario_id pk, envoltura_contrasena jsonb, envoltura_recuperacion jsonb, creada_en, actualizada_en)`: leer, crear y actualizar la propia.
+- `llaves (usuario_id pk, envoltura_contrasena jsonb, envoltura_recuperacion jsonb, creada_en, actualizada_en)`: leer y crear la propia; solo se puede cambiar `envoltura_contrasena`. La de recuperación no cambia nunca.
 - `registros (usuario_id, id, version, seq, cifrado, actualizado_en)`, pk `(usuario_id, id)`, único `(usuario_id, seq)`: leer, crear y actualizar los propios; **nadie puede borrar**.
 - `avisos (usuario_id pk, ultimo, actualizado_en)`: una fila por usuario que cambia una vez por subida. Es lo único que escucha Realtime.
 
@@ -119,7 +128,19 @@ Un disparador (`interno.preparar_registro`) pone `seq` (máximo del usuario + 1,
 
 `subir_cambios(p_cambios jsonb) → { aceptados: [{id, version, seq}], rechazados: [id], ultimo }`, `security invoker` (manda RLS), máximo 500 por llamada.
 
-Fotos de tickets: cubo privado `tickets`, un archivo cifrado por foto en `<usuarioId>/<idOpaco>`, con las mismas reglas por carpeta.
+Fotos de tickets: cubo privado `tickets`, un archivo cifrado por foto en `<usuarioId>/<idOpaco>`, con las mismas reglas por carpeta (leer, subir y borrar; no se puede sobrescribir).
+
+## Fotos de tickets
+
+El movimiento solo lleva los ids de sus fotos; la foto viaja aparte (`fotos.ts`).
+
+- **Formato**: `iv (12 bytes) + AES-GCM` con la **llave de datos** del usuario y los datos autenticados `auren-sync-v1|foto|<usuarioId>|<idOpaco>`. `idOpaco` es el HMAC de `foto:<id>`, como en los registros. Al bajar se descifra y se comprueba que es una foto válida antes de guardarla.
+- **Las fotos no cambian**: un id es siempre la misma imagen.
+- **Cuándo**: después de cada ciclo que acaba en `sincronizado`. Primero se suben las que se usan, están aquí y no constan subidas; después se bajan, de una en una y sin hacer esperar, las que usa un movimiento y faltan. Si una aún no está en la nube se intenta en el ciclo siguiente.
+- **Borrar**: solo las fotos que este dispositivo ha visto en uso y ya no están en ningún movimiento ni en un conflicto pendiente, y solo cuando ese cambio está sincronizado. Nunca por «no me suena»: otro dispositivo puede haber subido la foto antes que su movimiento.
+- **Conflictos**: la versión descartada guarda sus fotos, así que no se borran hasta resolverlo (ni aquí ni en la nube). Si otro dispositivo ya la había borrado de la nube, el que la tiene la vuelve a subir.
+- La lista de subidas y de «por borrar» se guarda cifrada (`fotosSync`) y se borra al cerrar sesión, igual que las fotos del dispositivo.
+- Una foto sin subir cuenta como cambio pendiente, también al cerrar sesión.
 
 ## Primera vez
 
@@ -136,3 +157,14 @@ Al entrar en un dispositivo que ya tiene datos sin sincronizar:
 ## Qué ve el usuario
 
 `Sincronizado` · `Subiendo…` · `N cambios pendientes` (con «sin conexión» si toca) · `Error` con el motivo y **Reintentar** · `N por revisar` (conflictos). El indicador está en la cabecera de todas las pestañas y el detalle en Ajustes → Sincronización.
+
+## Límites conocidos
+
+- Si se borra la cuenta en Supabase y se crea otra, los movimientos no se vuelven a enlazar solos con la nueva.
+- Si importas el mismo extracto en dos dispositivos a la vez y sin conexión, los movimientos salen duplicados.
+- Supabase no ve el contenido, pero sí cuándo sincronizas, cuántos registros y fotos hay y cuánto ocupan.
+- El correo y la contraseña no se cambian desde la app; solo la contraseña, con la recuperación.
+- La sincronización no funciona en la app nativa (iOS o Android), solo en la web.
+- Una copia de seguridad hecha sin conexión no incluye las fotos que aún no se hayan bajado; al recuperarla, esos movimientos se quedan sin su foto, también en los demás dispositivos.
+- Borrar una foto justo antes de cerrar sesión o de perder el dispositivo puede dejar el archivo cifrado en la nube, sin uso.
+

@@ -1,7 +1,9 @@
 // =============================================================================
 // NAVEGACIÓN PRINCIPAL (RAÍZ DE LA APP)
 // -----------------------------------------------------------------------------
-// Este es el primer componente que se dibuja. Hace siete cosas:
+// Este es el primer componente que se dibuja. El orden es: una sola pestaña →
+// bloqueo → carga de datos → sesión → primera sincronización → la app. Sin
+// iniciar sesión no se monta la navegación. Hace siete cosas:
 //   0. Arranca la seguridad: si hay código, muestra la pantalla de bloqueo y
 //      los datos (cifrados) no se leen hasta desbloquear. Al salir de la app
 //      la tapa con una cortina y la bloquea según el tiempo elegido.
@@ -49,6 +51,17 @@ import { SEGURIDAD_DISPONIBLE } from '@/features/seguridad/plataforma';
 import { useSeguridad } from '@/features/seguridad/seguridad';
 // Bloqueo automático al salir de la app.
 import { useBloqueoAutomatico } from '@/features/seguridad/useBloqueoAutomatico';
+// Sincronización: una sola pestaña, la sesión, las pantallas de la cuenta y el controlador.
+import { detenerSync } from '@/features/sincronizacion/controlador';
+import { DialogoBorrado } from '@/features/sincronizacion/DialogoBorrado';
+import { PantallaCodigoRecuperacion } from '@/features/sincronizacion/PantallaCodigoRecuperacion';
+import { PantallaEntrada } from '@/features/sincronizacion/PantallaEntrada';
+import { PantallaOtraCuenta } from '@/features/sincronizacion/PantallaOtraCuenta';
+import { PantallaOtraPestana } from '@/features/sincronizacion/PantallaOtraPestana';
+import { PantallaPrimeraVez } from '@/features/sincronizacion/PantallaPrimeraVez';
+import { PantallaRecuperar } from '@/features/sincronizacion/PantallaRecuperar';
+import { reclamarPestana, usePestana } from '@/features/sincronizacion/pestanaUnica';
+import { useSesion } from '@/features/sincronizacion/sesion';
 // Traducción de los textos de la pantalla al idioma elegido.
 import { t } from '@/compartido/idioma/traducir';
 // Copia automática en Dropbox: arranque y vuelta de la página de Dropbox.
@@ -69,10 +82,16 @@ iniciarCopiaNube();
 // Modo privado al volver a la app (si se eligió en Ajustes).
 iniciarModoPrivadoAlSalir();
 
-// Arrancamos la seguridad nada más abrir la app: lee si hay código y prepara la llave de los datos.
-if (SEGURIDAD_DISPONIBLE) useSeguridad.getState().iniciar();
-// Si esta plataforma no tiene cifrado (app nativa o navegador muy antiguo), la app abre directamente.
-else useSeguridad.setState({ estado: 'abierta' });
+// ¿Puede funcionar aquí la sincronización? (web con cifrado).
+const SINCRONIZACION_DISPONIBLE = Platform.OS === 'web' && SEGURIDAD_DISPONIBLE;
+
+// Antes de leer nada, comprobamos que esta es la única pestaña con la app abierta.
+reclamarPestana(() => {
+  // Arrancamos la seguridad: lee si hay código y prepara la llave de los datos.
+  if (SEGURIDAD_DISPONIBLE) useSeguridad.getState().iniciar();
+  // Si esta plataforma no tiene cifrado (app nativa o navegador muy antiguo), la app abre directamente.
+  else useSeguridad.setState({ estado: 'abierta' });
+});
 
 // Componente raíz de la navegación.
 export default function LayoutRaiz() {
@@ -84,8 +103,34 @@ export default function LayoutRaiz() {
   const estadoSeguridad = useSeguridad((s) => s.estado);
   // Bloqueo automático al salir; true = hay que tapar la app (está en segundo plano).
   const cortina = useBloqueoAutomatico();
+  // ¿Es esta la pestaña principal?
+  const pestana = usePestana((s) => s.estado);
+  // Qué toca ver según la sesión.
+  const sesion = useSesion((s) => s.estado);
+  // ¿Con sesión y ya dentro?
+  const dentro = sesion === 'dentro';
   // Al volver de conectar Dropbox, abrimos Ajustes para enseñar el resultado.
-  useVueltaDropbox(cargados && estadoSeguridad === 'abierta');
+  useVueltaDropbox(cargados && estadoSeguridad === 'abierta' && dentro);
+
+  // Con los datos cargados, miramos quién está dentro.
+  useEffect(() => {
+    // Solo una vez, con los datos listos y en la pestaña principal.
+    if (!cargados || estadoSeguridad !== 'abierta' || pestana !== 'principal' || sesion !== 'cargando') return;
+    // Donde no puede funcionar, la pantalla de entrada lo explica.
+    if (SINCRONIZACION_DISPONIBLE) void useSesion.getState().iniciar();
+    else useSesion.setState({ estado: 'fuera' });
+  }, [cargados, estadoSeguridad, pestana, sesion]);
+
+  // La sincronización solo está en marcha dentro, desbloqueada y en la pestaña principal.
+  const sincronizar = dentro && cargados && estadoSeguridad === 'abierta' && pestana === 'principal';
+  useEffect(() => {
+    // Si no toca, nada.
+    if (!sincronizar) return;
+    // Arrancamos.
+    void useSesion.getState().conectar();
+    // Al bloquear, salir o perder la pestaña, se para.
+    return detenerSync;
+  }, [sincronizar]);
 
   // Fondo de las pantallas: en la web, transparente (se ve el aura de la página); en el móvil, el color del modo
   // (cada pantalla dibuja allí su aura).
@@ -111,8 +156,8 @@ export default function LayoutRaiz() {
   // Cuando haya algo que enseñar (los datos, la pantalla de bloqueo o un error), ocultamos la pantalla de carga.
   useEffect(() => {
     // Solo si ya hay algo que enseñar.
-    if (cargados || estadoSeguridad === 'bloqueada' || estadoSeguridad === 'error') SplashScreen.hideAsync();
-  }, [cargados, estadoSeguridad]);
+    if (cargados || estadoSeguridad === 'bloqueada' || estadoSeguridad === 'error' || pestana === 'otra') SplashScreen.hideAsync();
+  }, [cargados, estadoSeguridad, pestana]);
 
   // En la web, pintamos el fondo de la página con el color del modo (se ve al estirar la página).
   useEffect(() => {
@@ -130,8 +175,8 @@ export default function LayoutRaiz() {
 
   // Cuando los datos estén listos, sumamos los intereses pendientes de las cuentas remuneradas.
   useEffect(() => {
-    // Hasta que no se carguen los datos no podemos calcular nada.
-    if (!cargados) return;
+    // Hasta que no se carguen los datos y se haya iniciado sesión no se calcula nada.
+    if (!cargados || !dentro) return;
     // Calculamos los intereses hasta ayer.
     useAlmacen.getState().aplicarIntereses(hoyTexto());
     // Borramos las fotos de tickets que se quedaron sin movimiento.
@@ -143,7 +188,7 @@ export default function LayoutRaiz() {
     });
     // Al cerrar, dejamos de escuchar.
     return () => suscripcion.remove();
-  }, [cargados]);
+  }, [cargados, dentro]);
 
   // En la web, Expo Router da siempre márgenes 0, así que en el iPhone la barra de pestañas quedaba
   // debajo de la barra de inicio y cortada por las esquinas. Este SafeAreaProvider lee los márgenes
@@ -151,6 +196,8 @@ export default function LayoutRaiz() {
   // En el móvil (iOS y Android), Expo Router ya mide las zonas seguras: dibujamos tal cual.
   const envolver = (contenido: ReactNode) => (Platform.OS === 'web' ? <SafeAreaProvider>{contenido}</SafeAreaProvider> : contenido);
 
+  // Con la app abierta en otra pestaña, aquí no se enseña nada más.
+  if (pestana === 'otra') return envolver(<PantallaOtraPestana />);
   // Si los datos cifrados no se pueden leer, pantalla de error.
   if (estadoSeguridad === 'error') return envolver(<PantallaErrorDatos />);
   // Mientras no se han cargado los datos: pantalla de bloqueo (si hace falta el código) o nada (pantalla de carga).
@@ -195,9 +242,31 @@ export default function LayoutRaiz() {
         <Stack.Screen name="inversion" options={{ title: t('Inversión y mercados') }} />
         {/* Chat del asistente (solo se abre desde Inicio), como pantalla normal. */}
         <Stack.Screen name="asistente" options={{ title: t('Asistente') }} />
+        {/* Cambios hechos a la vez en dos dispositivos, para elegir. */}
+        <Stack.Screen name="conflictos" options={{ title: t('Cambios por revisar') }} />
       </Stack>
     </ThemeProvider>
   );
+
+  // Lo que se ve según la sesión: sin estar dentro no se monta la navegación.
+  const contenido =
+    sesion === 'dentro' ? (
+      <>
+        {navegacion}
+        {/* Pregunta antes de un borrado masivo. */}
+        <DialogoBorrado />
+      </>
+    ) : sesion === 'fuera' ? (
+      <PantallaEntrada />
+    ) : sesion === 'recuperando' ? (
+      <PantallaRecuperar />
+    ) : sesion === 'codigo-nuevo' ? (
+      <PantallaCodigoRecuperacion />
+    ) : sesion === 'primera-vez' ? (
+      <PantallaPrimeraVez />
+    ) : sesion === 'otra-cuenta' ? (
+      <PantallaOtraCuenta />
+    ) : null;
 
   // ¿Está bloqueada ahora mismo?
   const bloqueada = estadoSeguridad === 'bloqueada';
@@ -214,7 +283,7 @@ export default function LayoutRaiz() {
         accessibilityElementsHidden={bloqueada} // iPhone: VoiceOver no la lee.
         importantForAccessibility={bloqueada ? 'no-hide-descendants' : 'auto'} // Android: TalkBack no la lee.
       >
-        {navegacion}
+        {contenido}
       </View>
       {/* Encima, si toca: bloqueo o cortina. */}
       {bloqueada ? (

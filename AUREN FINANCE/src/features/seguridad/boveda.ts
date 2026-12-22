@@ -9,7 +9,9 @@
 // También guarda, cifrados con la misma llave, unos pocos "secretos" pequeños:
 //   - la contraseña de la última copia de seguridad, para rellenarla sola la
 //     próxima vez y para cifrar las copias automáticas (nunca va en la copia);
-//   - la sesión de Dropbox de la copia automática en la nube.
+//   - la sesión de Dropbox de la copia automática en la nube;
+//   - lo de la sincronización: sesión de Supabase, llave, estado del motor y
+//     la copia previa a la primera subida.
 //
 // También tiene una "cola": todas las escrituras de datos y llaves pasan por
 // ella una detrás de otra, para que dos guardados a la vez nunca se pisen
@@ -31,6 +33,11 @@ export const CLAVES = {
   datos: 'datos', // Todos los datos del usuario, cifrados.
   contrasenaCopia: 'contrasenaCopia', // Contraseña de la última copia de seguridad, cifrada con la llave de datos.
   sesionNube: 'sesionNube', // Sesión de Dropbox de la copia automática, cifrada con la llave de datos.
+  sesionSync: 'sesionSync', // Sesión de Supabase (sincronización), cifrada con la llave de datos.
+  llaveSync: 'llaveSync', // Quién ha iniciado sesión y la llave de los datos sincronizados.
+  estadoSync: 'estadoSync', // Lo que el motor de sincronización sabe del servidor.
+  copiaPrevia: 'copiaPrevia', // Copia de los datos hecha antes de juntarlos con la nube.
+  fotosSync: 'fotosSync', // Qué fotos de tickets están subidas o por borrar de la nube.
 } as const;
 
 // Secretos pequeños que se guardan cifrados con la llave de datos, cada uno con su propio contexto
@@ -38,6 +45,11 @@ export const CLAVES = {
 const SECRETOS = {
   [CLAVES.contrasenaCopia]: 'auric-contrasena-copia-v1', // Contraseña de la última copia.
   [CLAVES.sesionNube]: 'auric-sesion-nube-v1', // Sesión de Dropbox.
+  [CLAVES.sesionSync]: 'auren-prueba-sesion-sync-v1', // Sesión de Supabase.
+  [CLAVES.llaveSync]: 'auren-prueba-llave-sync-v1', // Identidad y llave de sincronización.
+  [CLAVES.estadoSync]: 'auren-prueba-estado-sync-v1', // Estado del motor.
+  [CLAVES.copiaPrevia]: 'auren-prueba-copia-previa-v1', // Copia previa a la primera sincronización.
+  [CLAVES.fotosSync]: 'auren-prueba-fotos-sync-v1', // Fotos subidas y por borrar.
 } as const;
 
 // Nombre de uno de esos secretos.
