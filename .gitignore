@@ -1,0 +1,8 @@
+# Librerías y carpetas generadas (nunca se suben).
+node_modules/
+dist/
+_site/
+.expo/
+
+# Datos personales: copias de seguridad de PERITAR (el repositorio es público).
+coches-para-cerrar-copia-*.json
