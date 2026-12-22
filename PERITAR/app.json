@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "PERITAR SANDBOX",
+    "slug": "coches-para-cerrar",
+    "version": "2.3.0",
+    "scheme": "cochesparacerrar",
+    "userInterfaceStyle": "automatic",
+    "web": {
+      "output": "single",
+      "lang": "es",
+      "name": "PERITAR SANDBOX",
+      "shortName": "PERITAR SB",
+      "description": "Coches pendientes de cerrar, por taller.",
+      "themeColor": "#1667C9",
+      "backgroundColor": "#F2F2F7",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F2F2F7"
+        }
+      ]
+    ],
+    "experiments": {
+      "baseUrl": "/SANDBOX_APPS/PERITAR"
+    },
+    "icon": "./assets/icon.png"
+  }
+}
