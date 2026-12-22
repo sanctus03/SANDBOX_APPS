@@ -1,0 +1,89 @@
+# =============================================================================
+# PERITAR SANDBOX: CONSTRUIR EL PROGRAMA DE WINDOWS (.exe de pruebas)
+# -----------------------------------------------------------------------------
+# Genera el instalador y el .exe portable de "PERITAR SANDBOX" (carpeta
+# PERITAR/) en un ordenador Windows de GitHub, los sube como "artefacto" y los
+# adjunta a la Release "peritar-sandbox" (marcada como versión previa).
+# =============================================================================
+
+# Nombre que aparece en la pestaña "Actions" de GitHub.
+name: "PERITAR · Programa de Windows"
+
+# Cuándo se ejecuta.
+on:
+  # Al llegar a main un cambio de PERITAR (las otras apps no lo lanzan).
+  push:
+    branches: [main]
+    paths:
+      - "PERITAR/**"
+  # Y a mano, con el botón "Run workflow" de la pestaña Actions.
+  workflow_dispatch:
+
+# Permisos mínimos por defecto: solo leer el código.
+permissions:
+  contents: read
+
+# Una construcción detrás de otra.
+concurrency:
+  group: peritar-windows
+  cancel-in-progress: false
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Construir los .exe en Windows.
+  # ---------------------------------------------------------------------------
+  construir:
+    runs-on: windows-latest
+    env:
+      EXPO_NO_TELEMETRY: 1 # No enviar estadísticas de uso de Expo.
+      CARPETA_WEB: /SANDBOX_APPS/PERITAR # La misma carpeta que la web (así coinciden sus huellas).
+    defaults:
+      run:
+        working-directory: PERITAR
+    steps:
+      # Windows cambia los saltos de línea al descargar el código; así los archivos quedan
+      # idénticos a los de la web publicada (misma huella) y el programa no pide actualizar sin motivo.
+      - run: git config --global core.autocrlf false
+        working-directory: . # El código aún no está descargado.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            PERITAR/package-lock.json
+            PERITAR/escritorio/package-lock.json
+      # Sin programas de instalación de las librerías (como en la publicación de la web).
+      - run: npm ci --ignore-scripts
+      # Exporta la web, la copia a escritorio/web y construye instalador y portable.
+      - run: npm run escritorio:exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PERITAR-SANDBOX-windows
+          path: PERITAR/escritorio/dist/*.exe
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # 2. Adjuntar los .exe a la Release "peritar-sandbox" (solo desde main).
+  # ---------------------------------------------------------------------------
+  adjuntar:
+    needs: construir
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Subir archivos a la Release (solo este trabajo).
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PERITAR-SANDBOX-windows
+          path: exe
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          # Si la Release todavía no existe, se crea (versión previa: nunca sale como "la última").
+          gh release view peritar-sandbox -R "$REPO" > /dev/null 2>&1 || gh release create peritar-sandbox -R "$REPO" --target "$COMMIT" --prerelease --title "PERITAR SANDBOX (pruebas)" --notes "Programa de Windows de la versión de pruebas de PERITAR. Ver PERITAR/SANDBOX.md."
+          gh release upload peritar-sandbox exe/*.exe -R "$REPO" --clobber

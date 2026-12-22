@@ -1,0 +1,179 @@
+# =============================================================================
+# PUBLICAR LAS APPS EN GITHUB PAGES (UNA SOLA PUBLICACIÓN PARA TODO EL REPO)
+# -----------------------------------------------------------------------------
+# GitHub Pages publica el sitio ENTERO de una vez: publicar una app por separado
+# borraría las demás. Por eso este flujo construye todas y las publica juntas.
+#
+# Contrato: cada carpeta de primer nivel con un archivo "publicar-web.sh" es una
+# app publicable. El flujo ejecuta, desde dentro de esa carpeta:
+#
+#     bash publicar-web.sh "<carpeta-salida>" "/<repositorio>/<carpeta-url>"
+#
+# <carpeta-url> es el nombre de la carpeta con los espacios cambiados por
+# guiones ("AUREN FINANCE" -> AUREN-FINANCE).
+#
+# Cada app se construye en su propio trabajo. Si una falla, las demás se
+# publican igual (con un aviso), y el flujo queda en rojo. OJO: la que falla NO
+# aparece en la web hasta que se arregle, porque Pages sustituye el sitio entero.
+#
+# En las propuestas de cambio (pull requests) solo comprueba, sin publicar.
+# =============================================================================
+
+# Nombre que aparece en la pestaña "Actions" de GitHub.
+name: Publicar web
+
+# Cuándo se ejecuta.
+on:
+  # Al subir cambios a main.
+  push:
+    branches: [main]
+  # En cada propuesta de cambio (solo comprueba, no publica).
+  pull_request:
+  # Y a mano, con el botón "Run workflow" de la pestaña Actions.
+  workflow_dispatch:
+
+# Permisos mínimos por defecto: solo leer el código. El permiso para publicar lo tiene
+# únicamente el trabajo "publicar".
+permissions:
+  contents: read
+
+# Publicaciones en orden (sin cancelar la que está en marcha).
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Buscar las apps: las carpetas que tienen publicar-web.sh.
+  # ---------------------------------------------------------------------------
+  buscar:
+    name: Buscar apps
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.lista.outputs.apps }} # Lista JSON: [{"carpeta": "...", "url": "..."}].
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: lista
+        run: |
+          shopt -s nullglob # Si no hay ninguna, el bucle no hace nada.
+          for guion in */publicar-web.sh; do
+            carpeta="${guion%/publicar-web.sh}"
+            # jq escribe el JSON y protege comillas y espacios.
+            jq -nc --arg carpeta "$carpeta" --arg url "${carpeta// /-}" '{carpeta: $carpeta, url: $url}'
+          done > apps.jsonl
+          echo "apps=$(jq -sc . apps.jsonl)" >> "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------
+  # 2. Construir cada app por separado.
+  # ---------------------------------------------------------------------------
+  construir:
+    name: Construir ${{ matrix.app.carpeta }}
+    needs: buscar
+    if: needs.buscar.outputs.apps != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false # Que una rota no cancele las demás.
+      matrix:
+        app: ${{ fromJSON(needs.buscar.outputs.apps) }}
+    env:
+      EXPO_NO_TELEMETRY: 1 # No enviar estadísticas de uso de Expo.
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Node.js 22; guarda las librerías descargadas si la app tiene package-lock.json.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: ${{ hashFiles(format('{0}/package-lock.json', matrix.app.carpeta)) != '' && 'npm' || '' }}
+          cache-dependency-path: ${{ matrix.app.carpeta }}/package-lock.json
+      # La app se instala, se comprueba y se exporta con su propio guion.
+      # Los nombres van en variables de entorno (nunca escritos dentro de la orden).
+      - name: Ejecutar publicar-web.sh
+        env:
+          CARPETA: ${{ matrix.app.carpeta }}
+          URL: ${{ matrix.app.url }}
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          salida="$GITHUB_WORKSPACE/_site/$URL"
+          mkdir -p "$salida"
+          cd "$CARPETA"
+          if ! bash publicar-web.sh "$salida" "/$REPO/$URL"; then
+            echo "::warning::«$CARPETA» ha fallado: no estará en la web publicada hasta que se arregle."
+            exit 1
+          fi
+          # Sin página de inicio no es una web: mejor avisar que publicar una carpeta vacía.
+          if [ ! -f "$salida/index.html" ]; then
+            echo "::warning::«$CARPETA» no ha generado index.html."
+            exit 1
+          fi
+      # Guarda la web de esta app (dentro va la carpeta <carpeta-url>) para juntarlas después.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-${{ matrix.app.url }}
+          path: _site
+          include-hidden-files: true
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # 3. Juntar todas en un solo sitio, con una portada de enlaces.
+  # ---------------------------------------------------------------------------
+  juntar:
+    name: Juntar el sitio
+    needs: [buscar, construir]
+    # Aunque alguna app haya fallado.
+    if: ${{ !cancelled() && needs.buscar.result == 'success' && needs.buscar.outputs.apps != '[]' }}
+    runs-on: ubuntu-latest
+    steps:
+      # Cada paquete trae su carpeta <carpeta-url>: se mezclan todos en _site/.
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: web-*
+          path: _site
+          merge-multiple: true
+      - name: Portada con enlaces
+        env:
+          APPS: ${{ needs.buscar.outputs.apps }}
+        run: |
+          enlaces=""
+          while IFS= read -r app; do
+            url=$(jq -r .url <<< "$app")
+            # Solo las que se han construido bien.
+            [ -f "_site/$url/index.html" ] || continue
+            # @uri y @html protegen la dirección y el texto.
+            enlaces+=$(jq -r '"<li><a href=\"./\(.url | @uri)/\">\(.carpeta | @html)</a></li>"' <<< "$app")
+          done < <(jq -c '.[]' <<< "$APPS")
+          # Si no ha salido ninguna, no se publica (se quedaría la web vacía).
+          if [ -z "$enlaces" ]; then
+            echo "::error::Ninguna app se ha construido bien: no se publica nada."
+            exit 1
+          fi
+          printf '%s\n' '<!DOCTYPE html>' '<html lang="es"><head><meta charset="utf-8">' '<meta name="viewport" content="width=device-width, initial-scale=1">' '<title>Apps de pruebas</title></head>' "<body><h1>Apps de pruebas</h1><ul>$enlaces</ul></body></html>" > _site/index.html
+          touch _site/.nojekyll
+      # Empaqueta el sitio para GitHub Pages (no en las propuestas de cambio).
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  # ---------------------------------------------------------------------------
+  # 4. Publicar (solo desde main).
+  # ---------------------------------------------------------------------------
+  publicar:
+    name: Publicar en Pages
+    needs: juntar
+    # "!cancelled()" es necesario: sin él, GitHub saltaría este trabajo si alguna app falló.
+    if: ${{ !cancelled() && needs.juntar.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write # Publicar en GitHub Pages.
+      id-token: write # Demostrar que la publicación viene de este repositorio.
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    steps:
+      - id: despliegue
+        uses: actions/deploy-pages@v4
