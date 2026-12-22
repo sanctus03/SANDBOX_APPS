@@ -1,0 +1,172 @@
+# Sincronización entre dispositivos · diseño
+
+Este documento es el contrato de la versión de prueba: qué hace cada pieza, qué reglas no se pueden romper y por qué.
+
+## La idea en una frase
+
+Cada cosa que guardas (una cuenta, un movimiento, un objetivo…) es un **registro** que se cifra en tu dispositivo, se sube a Supabase con un número de versión y baja a los demás dispositivos, que lo descifran y lo juntan con lo suyo.
+
+## Reglas que no se rompen
+
+1. **El servidor nunca recibe datos legibles.** Solo identificadores opacos, versiones y bloques cifrados. Tampoco recibe la contraseña.
+2. **Nada se sobrescribe a ciegas.** Una subida solo entra si parte de la última versión del servidor. Si no, se baja, se junta y se vuelve a intentar.
+3. **Nada se pierde sin avisar.** Si dos dispositivos cambian lo mismo, la versión descartada queda en un *conflicto* que se ve en todos los dispositivos.
+4. **Lo borrado sigue borrado.** Un borrado es un registro más (una «lápida») que no se elimina nunca.
+5. **Una lectura fallida nunca parece un borrado.** El motor no arranca hasta que los datos locales se han leído bien, y un borrado masivo se para y se pregunta.
+6. **Sin sesión no se ve ni se cambia nada.**
+
+## Qué es un registro
+
+| Tipo | `id` | `datos` |
+| --- | --- | --- |
+| `cuenta` | id de la cuenta | la cuenta **sin `saldo`** y con `saldoInicial` |
+| `movimiento` | id del movimiento | el movimiento |
+| `recurrente` | id | el ingreso mensual o gasto fijo |
+| `objetivo` | id | el objetivo |
+| `categoria` | id | la categoría propia |
+| `presupuesto` | `categoriaId` | el límite |
+| `ignorada` | la clave descartada | `{ clave }` |
+| `ajuste` | `reparto` / `moneda` | `{ secciones, base }` / `{ valor }` |
+| `conflicto` | uuid | el conflicto pendiente de resolver |
+
+No se sincronizan (son de cada dispositivo): apariencia, idioma, diseño de Inicio, modo privado, código de bloqueo.
+
+`clave = tipo + ':' + id`.
+
+### El saldo
+
+`saldo` se puede cambiar desde dos dispositivos a la vez con dos gastos distintos, así que **no viaja**. Viaja `saldoInicial = saldo − Σ efecto(movimientos de la cuenta)`, que no cambia al apuntar, editar o borrar movimientos; solo cuando se escribe el saldo a mano o se importa un extracto. Al recibir: `saldo = saldoInicial + Σ efecto`. El efecto es el de `aplicarMovimientoACuentas`: +importe si es ingreso, −importe si es gasto, 0 si `origen === 'extracto'` o no hay `cuentaId`. Se suma en céntimos enteros (`Math.round(importe * 100)`).
+
+### Lo que la app crea sola
+
+Dos dispositivos crearían el mismo movimiento con ids distintos. Por eso en esta versión tienen id fijo:
+
+- intereses: `intereses-<cuentaId>-<AAAA-MM>`
+- cobro o pago de un fijo: `fijo-<recurrenteId>-<AAAA-MM>`
+
+### Orden
+
+Cada registro lleva `orden` (número), fijado la primera vez que se sube y que ya no cambia. Las listas se reconstruyen ordenando por `orden`, así salen igual en todos los dispositivos.
+
+## Fusión de tres vías
+
+Para cada registro se comparan `base` (lo último que el dispositivo sabe que tenía el servidor), `local` y `remoto`:
+
+- Si solo ha cambiado un lado, vale ese lado.
+- Si han cambiado los dos, se mira **campo a campo**: los campos que ha cambiado solo un lado se conservan de cada uno.
+- Si los dos han cambiado el **mismo campo** a valores distintos: gana de momento el remoto (es lo que ya ven los demás) y se crea un `conflicto` con las dos versiones.
+- **Borrado contra edición**: gana el borrado y se crea un `conflicto` con la versión editada, para poder recuperarla.
+- Sin `base` (los dos lo han creado con el mismo id): igual que con base vacía, los campos iguales no molestan y los distintos son conflicto.
+
+Excepciones automáticas, sin preguntar:
+
+| Campo | Regla |
+| --- | --- |
+| `cuenta.interesesHasta` + `restoIntereses` | juntos, los del lado con `interesesHasta` mayor |
+| `cuenta.extractoHasta` | el mayor |
+| movimiento con `automatico === 'intereses'`: `importe` + `fecha` | juntos, los del lado con `fecha` mayor (a igualdad, el remoto) |
+| `objetivo.hito` | el mayor |
+| `objetivo.ahorrado` | se suman las dos aportaciones: `max(0, remoto + (local − base))`; sin base, regla normal |
+| `movimiento.tickets` | unión de lo añadido menos lo quitado por cada lado |
+
+Después de aplicar **todas** las páginas de una bajada se normaliza: `cuentaId` o `recurrenteId` que ya no existen pasan a `null`, y una categoría propia borrada pasa a `otros-gastos` u `otros-ingresos`.
+
+## Motor
+
+Estado persistente del motor (cifrado en la bóveda local, secreto `estadoSync`): `usuarioId`, `cursor`, `base`, `enCurso`, `ultimaSync`.
+
+Los cambios pendientes **no se apuntan**: se calculan comparando los registros actuales con `base`. Así ninguna pantalla tiene que saber que existe la sincronización y no se puede olvidar ningún cambio.
+
+Un ciclo:
+
+1. **Bajar** desde `cursor`, por páginas de 500, hasta el final. Comprobar: el servidor no va por detrás del cursor (si va, error `nube-reiniciada`: no se sube nada), cada registro se descifra y su versión es mayor que la conocida.
+2. **Aplicar** en un solo paso: leer el almacén, fusionar, normalizar, escribir el almacén. Sin esperas en medio.
+3. **Guardar primero los datos y después** `base` y `cursor`. Al revés, un corte de luz haría parecer borrado lo recién bajado.
+4. **Guardar los datos en el dispositivo y calcular pendientes** (nunca se sube algo que el dispositivo aún no tiene escrito). Si no hay, `sincronizado`.
+5. **Freno de borrado masivo**: si se van a borrar 10 o más registros que además son el 30 % o más de los vivos en `base`, no se sube nada y se pregunta (`confirmar-borrado`): borrar en todos los dispositivos o recuperar desde la nube.
+6. **Subir** en lotes de 200. Antes de enviar se guarda `enCurso`. Aceptados: pasan a `base`. Rechazados: vuelta al paso 1 (máximo 6 vueltas).
+
+### `enCurso`: lo enviado y el diario
+
+`enCurso` guarda dos cosas, las dos para aguantar un corte a medias:
+
+- **Lo enviado sin confirmar** (clave `tipo:id`). Si se corta la conexión después de que el servidor acepte, en la siguiente bajada llega nuestro propio cambio; si coincide con lo que teníamos en curso, se toma como `base` y no como un cambio ajeno.
+- **El diario de una bajada**. Antes de escribir en la app lo recién bajado se apunta, por cada registro, qué había aquí (`antes:`), qué hay en el servidor (`fusion:`) y qué se va a escribir (`hecho:`). Si la app se cierra entre guardar los datos y guardar la `base`, al volver se comparan los datos con el diario: lo que llegó a escribirse se da por aplicado y no se fusiona otra vez (por ejemplo, para no sumar dos veces una aportación a un objetivo).
+
+### La subida va por dependencias
+
+Los cambios se suben en este orden: conflictos nuevos (así el aviso nunca llega después del cambio), cuentas y categorías, fijos, el resto; después los borrados al revés (primero lo que usa a otros, al final lo usado) y por último los conflictos resueltos. Así, si la subida se corta entre dos lotes, los demás dispositivos no reciben un movimiento que apunte a una cuenta que aún no existe.
+
+Las peticiones no se reintentan dentro de la librería (`db.retry: false`): sin internet se sabe al momento y los reintentos son solo los del planificador.
+
+Cuándo se lanza: al cambiar algo (800 ms de espera), al recibir el aviso en tiempo real, al volver la conexión, al volver a la app y cada 20 s con la app a la vista. Tras un error, espera creciente de 2 s a 60 s. Nunca hay dos ciclos a la vez.
+
+Una sola pestaña del mismo navegador puede tener la app abierta (Web Locks); la otra muestra «Usar aquí».
+
+## Llaves
+
+```
+contraseña + correo ──PBKDF2-SHA256 (600.000)──► raíz ─HKDF 'auren-sync-acceso-v1'────► contraseña que ve Supabase
+                                                     └HKDF 'auren-sync-envoltura-v1'──► envuelve la LLAVE DE DATOS
+código de recuperación (160 bits) ─HKDF──────────────────────────────────────────────► envuelve la LLAVE DE DATOS
+LLAVE DE DATOS (AES-256, aleatoria) ─AES-GCM──► registros
+                                    └HKDF 'auren-sync-ids-v1' → HMAC-SHA256(clave) ──► id opaco (32 hex)
+```
+
+- Sal de PBKDF2: `SHA-256('auren-sync-v1|' + correo en minúsculas y sin espacios)`.
+- Datos autenticados de cada registro: `auren-sync-v1|registro|<usuarioId>|<idOpaco>|<version>`. Un bloque no se puede mover a otro usuario, a otro registro ni hacer pasar por otra versión.
+- Contenido cifrado: `{ v: 1, tipo, id, orden, dispositivo, datos }`, con `datos: null` si está borrado. Si `v` es mayor que 1: error «actualiza la app».
+- La llave de datos y el código de recuperación se crean en el primer inicio de sesión con la cuenta vacía (tabla `llaves`).
+
+## Base de datos
+
+`supabase/migrations`. Tres tablas en `public`, todas con RLS y la regla `usuario_id = (select auth.uid())`; `anon` no tiene ningún permiso.
+
+- `llaves (usuario_id pk, envoltura_contrasena jsonb, envoltura_recuperacion jsonb, creada_en, actualizada_en)`: leer y crear la propia; solo se puede cambiar `envoltura_contrasena`. La de recuperación no cambia nunca.
+- `registros (usuario_id, id, version, seq, cifrado, actualizado_en)`, pk `(usuario_id, id)`, único `(usuario_id, seq)`: leer, crear y actualizar los propios; **nadie puede borrar**.
+- `avisos (usuario_id pk, ultimo, actualizado_en)`: una fila por usuario que cambia una vez por subida. Es lo único que escucha Realtime.
+
+Un disparador (`interno.preparar_registro`) pone `seq` (máximo del usuario + 1, con un cerrojo por usuario para que nunca lleguen desordenados), exige `version = anterior + 1` e impide cambiar `usuario_id` o `id`.
+
+`subir_cambios(p_cambios jsonb) → { aceptados: [{id, version, seq}], rechazados: [id], ultimo }`, `security invoker` (manda RLS), máximo 500 por llamada.
+
+Fotos de tickets: cubo privado `tickets`, un archivo cifrado por foto en `<usuarioId>/<idOpaco>`, con las mismas reglas por carpeta (leer, subir y borrar; no se puede sobrescribir).
+
+## Fotos de tickets
+
+El movimiento solo lleva los ids de sus fotos; la foto viaja aparte (`fotos.ts`).
+
+- **Formato**: `iv (12 bytes) + AES-GCM` con la **llave de datos** del usuario y los datos autenticados `auren-sync-v1|foto|<usuarioId>|<idOpaco>`. `idOpaco` es el HMAC de `foto:<id>`, como en los registros. Al bajar se descifra y se comprueba que es una foto válida antes de guardarla.
+- **Las fotos no cambian**: un id es siempre la misma imagen.
+- **Cuándo**: después de cada ciclo que acaba en `sincronizado`. Primero se suben las que se usan, están aquí y no constan subidas; después se bajan, de una en una y sin hacer esperar, las que usa un movimiento y faltan. Si una aún no está en la nube se intenta en el ciclo siguiente.
+- **Borrar**: solo las fotos que este dispositivo ha visto en uso y ya no están en ningún movimiento ni en un conflicto pendiente, y solo cuando ese cambio está sincronizado. Nunca por «no me suena»: otro dispositivo puede haber subido la foto antes que su movimiento.
+- **Conflictos**: la versión descartada guarda sus fotos, así que no se borran hasta resolverlo (ni aquí ni en la nube). Si otro dispositivo ya la había borrado de la nube, el que la tiene la vuelve a subir.
+- La lista de subidas y de «por borrar» se guarda cifrada (`fotosSync`) y se borra al cerrar sesión, igual que las fotos del dispositivo.
+- Una foto sin subir cuenta como cambio pendiente, también al cerrar sesión.
+
+## Primera vez
+
+Al entrar en un dispositivo que ya tiene datos sin sincronizar:
+
+1. Se guarda una **copia previa** en el propio dispositivo (y se ofrece guardarla en un archivo).
+2. Se baja lo que hay en la nube y se compara. Es lo mismo si coincide el id o, si no, el contenido:
+   - cuentas: mismo IBAN; si alguna no tiene IBAN, mismo tipo, nombre y banco (sin mayúsculas, acentos ni espacios de más);
+   - categorías, recurrentes y objetivos: mismo nombre y tipo (más importe y día en los recurrentes; más meta en los objetivos);
+   - movimientos: mismos tipo, fecha, importe, cuenta (ya emparejada) y nota; se emparejan **de uno en uno**, así dos cafés iguales el mismo día siguen siendo dos.
+3. Se enseña el resumen (nuevos aquí, ya estaban, solo en la nube) y se elige **Unir y subir** o **Usar solo lo de la nube**.
+4. Lo emparejado adopta el id de la nube; el resto se sube.
+
+## Qué ve el usuario
+
+`Sincronizado` · `Subiendo…` · `N cambios pendientes` (en la cabecera `N pendientes` o `Sin conexión · N`) · `Borrado en pausa` · `Error` con el motivo y **Reintentar** · `N por revisar` (conflictos). El indicador está en la cabecera de todas las pestañas y el detalle en Ajustes → Sincronización.
+
+## Límites conocidos
+
+- Si se borra la cuenta en Supabase y se crea otra, los movimientos no se vuelven a enlazar solos con la nueva.
+- Si importas el mismo extracto en dos dispositivos a la vez y sin conexión, los movimientos salen duplicados.
+- Supabase no ve el contenido, pero sí cuándo sincronizas, cuántos registros y fotos hay y cuánto ocupan.
+- El correo y la contraseña no se cambian desde la app; solo la contraseña, con la recuperación.
+- La sincronización no funciona en la app nativa (iOS o Android), solo en la web.
+- Una copia de seguridad hecha sin conexión no incluye las fotos que aún no se hayan bajado; al recuperarla, esos movimientos se quedan sin su foto, también en los demás dispositivos.
+- Borrar una foto justo antes de cerrar sesión o de perder el dispositivo puede dejar el archivo cifrado en la nube, sin uso.
+

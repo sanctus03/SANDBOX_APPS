@@ -1,0 +1,49 @@
+{
+  "expo": {
+    "name": "Auren Prueba",
+    "slug": "auren-prueba",
+    "version": "1.7.6",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "aurenprueba",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.sanctus03.aurenprueba"
+    },
+    "android": {
+      "package": "com.sanctus03.aurenprueba",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4F1",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/favicon.png",
+      "lang": "es",
+      "name": "Auren Prueba",
+      "shortName": "Auren Prueba",
+      "description": "Versión de prueba de Auren Finance con sincronización entre dispositivos. Solo datos inventados.",
+      "themeColor": "#0E7C66",
+      "backgroundColor": "#F2F2F7"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#E6F4F1",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 120
+        }
+      ]
+    ],
+    "experiments": {
+      "baseUrl": "/SANDBOX_APPS/AUREN-FINANCE"
+    }
+  }
+}
