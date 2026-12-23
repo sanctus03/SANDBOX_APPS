@@ -20,7 +20,7 @@ Crear una cuenta exige una invitación: la prueba crea una en `BD_LOCAL` para ca
 ## Contra una app ya publicada
 
 ```bash
-URL_APP=https://…/SANDBOX_APPS/AUREN-FINANCE/ CORREO=… CONTRASENA=… node pruebas/dos-dispositivos.mjs
+URL_APP=https://…/Auren_Finance/ CORREO=… CONTRASENA=… node pruebas/dos-dispositivos.mjs
 # o varias cuentas (con 13 se ejecutan a la vez): CUENTAS="correo:clave,correo:clave"
 ```
 
@@ -39,3 +39,21 @@ URL_APP=https://…/SANDBOX_APPS/AUREN-FINANCE/ CORREO=… CONTRASENA=… node p
 | `PROXY` | Proxy del navegador para llegar a internet (por defecto, conexión directa). |
 
 Las animaciones van desactivadas («reducir movimiento»), así que no se prueban. «Sin conexión» es la del navegador de Playwright (y, en la recarga, el servidor apagado), no el modo avión de un teléfono real.
+
+# Actualizar desde la versión publicada
+
+`actualizacion.mjs` comprueba lo más delicado: que quien usa la versión publicada **no pierde nada al actualizar**. Con el mismo perfil del navegador y la misma dirección, apunta datos en la versión vieja (con un gasto con foto y con código de bloqueo), cambia el servidor a la nueva con el service worker viejo activo y comprueba desbloqueo, pantalla de entrada, copia de seguridad, alta, subida sin duplicados, segundo dispositivo, aviso de novedades y Dropbox (falso).
+
+```bash
+# La versión publicada, construida aparte (fuera del árbol).
+git worktree add /tmp/auren-vieja origin/main && ln -s "$PWD/node_modules" /tmp/auren-vieja/node_modules
+(cd /tmp/auren-vieja && EXPO_OFFLINE=1 npx expo export -p web --clear --output-dir dist && node web-app/preparar-web-app.mjs dist)
+# La nueva, contra el Supabase local.
+export EXPO_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 EXPO_PUBLIC_SUPABASE_CLAVE=<clave pública>
+EXPO_OFFLINE=1 npx expo export -p web --clear --output-dir /tmp/dist-nueva && node web-app/preparar-web-app.mjs /tmp/dist-nueva
+DIST_VIEJA=/tmp/auren-vieja/dist DIST_NUEVA=/tmp/dist-nueva BD_LOCAL=postgresql://postgres:postgres@127.0.0.1:54322/postgres node pruebas/actualizacion.mjs
+```
+
+Con `PERFILES=pin,libre,contrasena` (por defecto, los tres) se recorren solo algunos: así pueden ir a la vez en procesos separados, cada uno con su puerto libre.
+
+`preparar-web-app.mjs` lee `app.json` de su propia carpeta, así que cada versión se prepara con su script.

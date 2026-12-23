@@ -49,6 +49,11 @@ import { CortinaPrivacidad, PantallaErrorDatos } from '@/features/seguridad/Cort
 import { PantallaBloqueo } from '@/features/seguridad/PantallaBloqueo';
 // ¿Hay cifrado y bloqueo en esta plataforma?
 import { SEGURIDAD_DISPONIBLE } from '@/features/seguridad/plataforma';
+// ¿Puede funcionar aquí la sincronización?
+import { SINCRONIZACION_DISPONIBLE } from '@/features/sincronizacion/disponible';
+// Aviso de novedades al abrir.
+import { HojaNovedades } from '@/features/novedades/HojaNovedades';
+import { useRevisarNovedades } from '@/features/novedades/useRevisarNovedades';
 // Estado del bloqueo.
 import { useSeguridad } from '@/features/seguridad/seguridad';
 // Bloqueo automático al salir de la app.
@@ -71,6 +76,8 @@ import { iniciarCopiaNube } from '@/features/copia-nube/copiaAutomatica';
 import { useVueltaDropbox } from '@/features/copia-nube/useVueltaDropbox';
 // Tickets adjuntos: borra las fotos cifradas que ya no usa ningún movimiento (al importarlo y al abrir la app).
 import { limpiarTicketsHuerfanos } from '@/features/tickets/sincronizar';
+// Botón del ojo (y otras acciones) a la derecha de las cabeceras de la pila.
+import { AccionesCabecera } from '@/features/privacidad/AccionesCabecera';
 // Modo privado: al salir de la app, si se eligió, se ocultan las cifras.
 import { iniciarModoPrivadoAlSalir } from '@/features/privacidad/privacidad';
 
@@ -83,9 +90,6 @@ iniciarCopiaNube();
 
 // Modo privado al volver a la app (si se eligió en Ajustes).
 iniciarModoPrivadoAlSalir();
-
-// ¿Puede funcionar aquí la sincronización? (web con cifrado).
-const SINCRONIZACION_DISPONIBLE = Platform.OS === 'web' && SEGURIDAD_DISPONIBLE;
 
 // Antes de leer nada, comprobamos que esta es la única pestaña con la app abierta.
 reclamarPestana(() => {
@@ -111,6 +115,8 @@ export default function LayoutRaiz() {
   const sesion = useSesion((s) => s.estado);
   // ¿Con sesión y ya dentro?
   const dentro = sesion === 'dentro';
+  // Instalación nueva: las novedades se dan por vistas (se mira con los datos cargados, antes de entrar).
+  useRevisarNovedades(cargados && estadoSeguridad === 'abierta');
   // Al volver de conectar Dropbox, abrimos Ajustes para enseñar el resultado.
   useVueltaDropbox(cargados && estadoSeguridad === 'abierta' && dentro);
 
@@ -118,9 +124,10 @@ export default function LayoutRaiz() {
   useEffect(() => {
     // Solo una vez, con los datos listos y en la pestaña principal.
     if (!cargados || estadoSeguridad !== 'abierta' || pestana !== 'principal' || sesion !== 'cargando') return;
-    // Donde no puede funcionar, la pantalla de entrada lo explica.
+    // Donde no puede funcionar (app nativa o navegador sin cifrado) se abre como siempre, sin cuenta:
+    // nadie se queda sin sus datos.
     if (SINCRONIZACION_DISPONIBLE) void useSesion.getState().iniciar();
-    else useSesion.setState({ estado: 'fuera' });
+    else useSesion.setState({ estado: 'dentro' });
   }, [cargados, estadoSeguridad, pestana, sesion]);
 
   // La sincronización solo está en marcha dentro, desbloqueada y en la pestaña principal.
@@ -228,6 +235,7 @@ export default function LayoutRaiz() {
             : null),
           headerTitleStyle: { color: colores.texto, fontWeight: '800' }, // Título en negrita.
           contentStyle: { backgroundColor: fondoPantallas }, // Fondo de las pantallas.
+          headerRight: () => <AccionesCabecera />, // El ojo del modo privado, en todas las pantallas de la pila.
         }}
       >
         {/* Las pestañas: sin cabecera propia (cada pestaña tiene la suya). */}
@@ -260,6 +268,9 @@ export default function LayoutRaiz() {
     </ThemeProvider>
   );
 
+  // ¿Está bloqueada ahora mismo?
+  const bloqueada = estadoSeguridad === 'bloqueada';
+
   // Lo que se ve según la sesión: sin estar dentro no se monta la navegación.
   const contenido =
     sesion === 'dentro' ? (
@@ -267,6 +278,8 @@ export default function LayoutRaiz() {
         {navegacion}
         {/* Pregunta antes de un borrado masivo. */}
         <DialogoBorrado />
+        {/* Novedades de la versión (una vez). */}
+        {bloqueada ? null : <HojaNovedades />}
       </>
     ) : sesion === 'fuera' ? (
       <PantallaEntrada />
@@ -280,8 +293,6 @@ export default function LayoutRaiz() {
       <PantallaOtraCuenta />
     ) : null;
 
-  // ¿Está bloqueada ahora mismo?
-  const bloqueada = estadoSeguridad === 'bloqueada';
   // La navegación y, encima, la pantalla de bloqueo (si se ha bloqueado al salir) o la cortina de privacidad.
   // La navegación sigue montada debajo (al desbloquear vuelves a la misma pantalla en la que estabas), pero
   // mientras está bloqueada se OCULTA del todo: no se ve y tampoco la pueden leer VoiceOver ni otros lectores

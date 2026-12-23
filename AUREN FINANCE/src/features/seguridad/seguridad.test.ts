@@ -151,7 +151,7 @@ describe('almacenamiento cifrado', () => {
     // Abrimos la app (sin código: crea la llave del dispositivo).
     await useSeguridad.getState().iniciar();
     // Leemos.
-    const leido = await almacenamiento.getItem('auren-prueba-datos');
+    const leido = await almacenamiento.getItem('cuentas-claras-datos');
     // Son los datos antiguos.
     expect(leido).toContain('ES9121000418450200051332');
     // La copia sin cifrar se ha borrado.

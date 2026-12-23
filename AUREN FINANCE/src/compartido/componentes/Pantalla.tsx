@@ -194,7 +194,7 @@ export function Pantalla({ children, flotante, titulo, centro, accion }: Props) 
           derecha={
             enPestanas && !centro ? (
               <View style={estilos.derecha}>
-                <IndicadorSync />
+                <IndicadorSync compacto={bajado || tapariaTitulo} />
                 {accion}
               </View>
             ) : (

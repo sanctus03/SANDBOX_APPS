@@ -1,6 +1,6 @@
 # Copia automática en Dropbox
 
-> **En esta versión de prueba está apagada** (`NUBE_DISPONIBLE = false` en `copiaAutomatica.ts`) y no aparece en Ajustes. Usa la misma «App key» que la app real y podría escribir o borrar sus copias. Además, la política de seguridad de la web (CSP) de esta prueba solo permite conectar con su proyecto de Supabase, no con Dropbox. Lo que sigue describe cómo funciona en la app real.
+> Funciona junto a la sincronización: lo que llega de otro dispositivo se copia como cualquier cambio (copiar no modifica los datos, así que no hay bucles). En la copia de prueba está apagada (`src/compartido/entorno.ts`).
 
 Conectas tu Dropbox una vez y, a partir de ahí, la app sube sola una **copia cifrada** unos segundos después de cada cambio. Dropbox solo guarda un archivo que no puede leer. Está en **Ajustes → Copia de seguridad**, debajo de los botones de la copia manual, y solo en la web app.
 

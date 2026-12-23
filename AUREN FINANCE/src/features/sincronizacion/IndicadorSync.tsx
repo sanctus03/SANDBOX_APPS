@@ -21,13 +21,15 @@ import { useAlmacen } from '@/datos/almacen';
 // Traducción de los textos de la pantalla al idioma elegido.
 import { t } from '@/compartido/idioma/traducir';
 
+// ¿Hay sincronización aquí?
+import { SINCRONIZACION_DISPONIBLE } from './disponible';
 // Texto del estado.
 import { describirEstado } from './textos';
 // Estado de la sincronización.
 import { useSync } from './estadoSync';
 
 // Componente IndicadorSync.
-export function IndicadorSync() {
+export function IndicadorSync({ compacto = false }: { compacto?: boolean }) { // compacto: solo el icono.
   // Colores del modo actual.
   const { colores } = useTema();
   // Estilos del modo actual.
@@ -36,6 +38,8 @@ export function IndicadorSync() {
   const estado = useSync((s) => s.visible);
   // Conflictos pendientes.
   const conflictos = useAlmacen((s) => s.conflictos.length);
+  // Sin sincronización (app nativa) no hay indicador.
+  if (!SINCRONIZACION_DISPONIBLE) return null;
   // En palabras.
   const palabras = describirEstado(estado, conflictos);
   // Color según el tono.
@@ -50,9 +54,11 @@ export function IndicadorSync() {
       style={[estilos.capsula, tinte(color, esPaletaOscura(colores))]} // Teñida del color del estado.
     >
       <Icono nombre={palabras.icono} tamano={14} color={color} />
-      <Text style={[estilos.texto, { color }]} numberOfLines={1}>
-        {palabras.corto}
-      </Text>
+      {compacto ? null : ( // Con el título de la barra a la vista no cabe la palabra (el lector la sigue diciendo).
+        <Text style={[estilos.texto, { color }]} numberOfLines={1}>
+          {palabras.corto}
+        </Text>
+      )}
     </Pulsable>
   );
 }

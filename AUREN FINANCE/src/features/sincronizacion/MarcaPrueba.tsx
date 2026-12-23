@@ -2,9 +2,12 @@
 // MARCA «PRUEBA»
 // -----------------------------------------------------------------------------
 // Cápsula pequeña y discreta para no confundir esta versión de prueba con la
-// app real. Se ve en la cabecera de las pestañas y en las pantallas de entrada.
+// app real. Se ve en la cabecera de las pestañas y en las pantallas de entrada,
+// SOLO en la copia de prueba (en la app real no dibuja nada).
 // =============================================================================
 
+// ¿Es la copia de prueba?
+import { ES_PRUEBA } from '@/compartido/entorno';
 // Componentes básicos de React Native.
 import { Text, View } from 'react-native';
 
@@ -19,6 +22,8 @@ export function MarcaPrueba() {
   const { colores } = useTema();
   // Estilos del modo actual.
   const estilos = useEstilos();
+  // En la app real no hay marca.
+  if (!ES_PRUEBA) return null;
   // Cápsula teñida de ámbar.
   return (
     <View style={[estilos.capsula, tinte(colores.aviso, esPaletaOscura(colores))]}>

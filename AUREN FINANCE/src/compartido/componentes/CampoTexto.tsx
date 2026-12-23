@@ -24,6 +24,7 @@ interface Props {
   ayuda?: string; // Texto de ayuda gris debajo de la caja.
   sufijo?: string; // Texto fijo a la derecha, por ejemplo '€' o '%'.
   multilinea?: boolean; // Si es true, permite varias líneas.
+  oculto?: string | null; // Si se indica, se ve en lugar del valor mientras no se está escribiendo (y no está vacío).
   secreto?: boolean; // Si es true, oculta lo escrito (contraseñas).
   autocompletar?: TextInputProps['autoComplete']; // Qué puede rellenar el gestor de contraseñas.
   sinCorreccion?: boolean; // Si es true, sin mayúsculas ni autocorrección (correo, códigos).
@@ -31,7 +32,7 @@ interface Props {
 }
 
 // Componente CampoTexto.
-export function CampoTexto({ etiqueta, valor, onCambiar, placeholder, teclado, error, ayuda, sufijo, multilinea, secreto, autocompletar, sinCorreccion, onEnviar }: Props) {
+export function CampoTexto({ etiqueta, valor, onCambiar, placeholder, teclado, error, ayuda, sufijo, multilinea, oculto, secreto, autocompletar, sinCorreccion, onEnviar }: Props) {
   // Colores y textos del modo actual.
   const { colores, texto } = useTema();
   // Estilos del modo actual.
@@ -48,7 +49,7 @@ export function CampoTexto({ etiqueta, valor, onCambiar, placeholder, teclado, e
       <View style={[estilos.caja, enfocado && estilos.cajaEnfocada, error ? estilos.cajaError : null]}>
         {/* Caja donde se escribe. */}
         <TextInput
-          value={valor} // Texto actual.
+          value={oculto && !enfocado && valor !== '' ? oculto : valor} // Texto actual (o lo que lo tapa).
           onChangeText={onCambiar} // Aviso al escribir.
           placeholder={placeholder} // Texto de ejemplo.
           placeholderTextColor={colores.textoSecundario} // Color del texto de ejemplo.
@@ -95,6 +96,7 @@ const useEstilos = crearEstilos((c) => ({
   // La entrada ocupa todo el ancho disponible.
   entrada: {
     flex: 1, // Ocupa el sitio libre.
+    minWidth: 0, // En web puede encoger y el sufijo (€) no se sale.
     paddingVertical: espacio.m, // Relleno vertical.
     fontSize: tipografia.campo, // 16 px: el iPhone no amplía la página al escribir.
     color: c.texto, // Color del texto.

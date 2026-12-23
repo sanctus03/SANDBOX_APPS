@@ -23,6 +23,8 @@ import { t } from '@/compartido/idioma/traducir';
 
 // Marco común.
 import { MarcoSesion } from './MarcoSesion';
+// El correo sin la marca de la prueba.
+import { correoVisible } from './correo';
 // Estado de la sesión.
 import { useSesion } from './sesion';
 
@@ -59,7 +61,7 @@ export function PantallaRecuperar() {
 
   // Dibujamos la pantalla.
   return (
-    <MarcoSesion titulo={t('Contraseña nueva')} explicacion={correo ?? undefined}>
+    <MarcoSesion titulo={t('Contraseña nueva')} explicacion={correo ? correoVisible(correo) : undefined}>
       <Tarjeta>
         <CampoTexto etiqueta={t('Código de recuperación')} valor={codigo} onCambiar={setCodigo} sinCorreccion autocompletar="off" />
         <CampoTexto etiqueta={t('Contraseña nueva')} valor={contrasena} onCambiar={setContrasena} secreto autocompletar="new-password" sinCorreccion />

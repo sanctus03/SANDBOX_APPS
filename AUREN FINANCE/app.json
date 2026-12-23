@@ -1,18 +1,18 @@
 {
   "expo": {
-    "name": "Auren Prueba",
-    "slug": "auren-prueba",
-    "version": "1.7.6",
+    "name": "Auren Finance",
+    "slug": "cuentas-claras",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "scheme": "aurenprueba",
+    "scheme": "cuentasclaras",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.sanctus03.aurenprueba"
+      "bundleIdentifier": "com.sanctus03.cuentasclaras"
     },
     "android": {
-      "package": "com.sanctus03.aurenprueba",
+      "package": "com.sanctus03.cuentasclaras",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4F1",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -25,9 +25,9 @@
       "output": "single",
       "favicon": "./assets/favicon.png",
       "lang": "es",
-      "name": "Auren Prueba",
-      "shortName": "Auren Prueba",
-      "description": "Versión de prueba de Auren Finance con sincronización entre dispositivos. Solo datos inventados.",
+      "name": "Auren Finance",
+      "shortName": "Auren Finance",
+      "description": "Controla tus gastos, tus cuentas y cuánto puedes gastar cada mes.",
       "themeColor": "#0E7C66",
       "backgroundColor": "#F2F2F7"
     },
@@ -43,7 +43,7 @@
       ]
     ],
     "experiments": {
-      "baseUrl": "/SANDBOX_APPS/AUREN-FINANCE"
+      "baseUrl": "/Auren_Finance"
     }
   }
 }

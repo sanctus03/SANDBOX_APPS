@@ -53,6 +53,3 @@ example
 # generated native folders
 /ios
 /android
-
-# Web exportada contra el Supabase local (pruebas).
-dist-local/

@@ -55,6 +55,12 @@ import { TarjetaInvitaciones } from '@/features/sincronizacion/TarjetaInvitacion
 import { TarjetaIdioma } from './TarjetaIdioma';
 // Tarjeta de «Inicio a tu gusto».
 import { TarjetaPersonalizarInicio } from '@/features/inicio/TarjetaPersonalizarInicio';
+// Botón del ojo (modo privado).
+import { BotonModoPrivado } from '@/features/privacidad/BotonModoPrivado';
+// ¿Hay sincronización aquí?
+import { SINCRONIZACION_DISPONIBLE } from '@/features/sincronizacion/disponible';
+// Aviso de novedades.
+import { useNovedades } from '@/features/novedades/estado';
 // Traducción de los textos de la pantalla al idioma elegido.
 import { t } from '@/compartido/idioma/traducir';
 
@@ -118,14 +124,18 @@ export default function PantallaConfiguracion() {
 
   // Dibujamos la pantalla.
   return (
-    <Pantalla titulo={t('Ajustes')}>
+    <Pantalla titulo={t('Ajustes')} accion={<BotonModoPrivado />}>
       {/* ---------- 0. Estado de la app ---------- */}
       <TarjetaEstado />
 
       {/* ---------- Sincronización ---------- */}
-      <Apartado titulo={t('Sincronización')} />
-      <TarjetaSincronizacion />
-      <TarjetaInvitaciones />
+      {SINCRONIZACION_DISPONIBLE ? (
+        <>
+          <Apartado titulo={t('Sincronización')} />
+          <TarjetaSincronizacion />
+          <TarjetaInvitaciones />
+        </>
+      ) : null}
 
       {/* ---------- 1. Tu dinero ---------- */}
       <Apartado
@@ -160,7 +170,10 @@ export default function PantallaConfiguracion() {
           <Icono nombre="shield-checkmark-outline" color={colores.primario} />
           {/* Texto. */}
           <Text style={[texto.normal, estilos.flexible]}>
-            {t('Tus datos se guardan cifrados en este dispositivo y en tu cuenta: el servidor no puede leerlos. La app no se conecta a tu banco.')}</Text>
+            {SINCRONIZACION_DISPONIBLE
+              ? t('Tus datos se guardan cifrados en este dispositivo y en tu cuenta: el servidor no puede leerlos. La app no se conecta a tu banco.')
+              : t('Tus datos se guardan solo en este dispositivo. La app no se conecta a tu banco.')}
+          </Text>
         </View>
         {/* Cargar ejemplo. */}
         <Boton titulo={t('Cargar datos de ejemplo')} icono="flask-outline" variante="secundario" onPress={ejemplo} />
@@ -170,6 +183,7 @@ export default function PantallaConfiguracion() {
 
       {/* Versión de la app. */}
       <Text style={[texto.secundario, estilos.centrado]}>{t('Auren Finance · versión')}{' '}{versionCorta(Constants.expoConfig?.version)}</Text>
+      <Boton titulo={t('Ver novedades')} icono="sparkles-outline" variante="texto" compacto onPress={useNovedades.getState().repasar} />
     </Pantalla>
   );
 }

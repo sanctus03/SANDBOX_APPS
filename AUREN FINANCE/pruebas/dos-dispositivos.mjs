@@ -27,7 +27,11 @@ try {
 }
 
 // ---------------------------------------------------------------- Configuración
-const CARPETA_WEB = '/SANDBOX_APPS/AUREN-FINANCE/';
+const CARPETA_WEB = '/Auren_Finance/';
+// Base de datos local de la app (con la copia de prueba, EXPO_PUBLIC_ENTORNO=prueba, cambia de nombre).
+const BOVEDA = process.env.EXPO_PUBLIC_ENTORNO === 'prueba' ? 'auren-prueba-boveda' : 'auric-boveda';
+// El correo tal como lo guarda el servidor: la copia de prueba le añade «+prueba» (src/features/sincronizacion/correo.ts).
+const enServidor = (correo) => (process.env.EXPO_PUBLIC_ENTORNO === 'prueba' ? correo.replace('@', '+prueba@') : correo);
 const DIST = path.resolve(process.env.CARPETA_DIST ?? 'dist-local'); // App exportada (si no se da URL_APP).
 const CAPTURAS = process.env.CAPTURAS ?? '/tmp/capturas-e2e';
 const MAILPIT = process.env.MAILPIT ?? 'http://127.0.0.1:54324';
@@ -363,7 +367,7 @@ function volcarAlmacenamiento(p) {
 }
 
 function filasEnBase(correo) {
-  const sql = `select count(*) from public.registros r join auth.users u on u.id = r.usuario_id where u.email = '${correo.replace(/'/g, "''")}'`;
+  const sql = `select count(*) from public.registros r join auth.users u on u.id = r.usuario_id where u.email = '${enServidor(correo).replace(/'/g, "''")}'`;
   return Number(execFileSync('psql', [BASE_DATOS, '-tAc', sql]).toString().trim());
 }
 
@@ -726,10 +730,7 @@ async function grupo3(usuario) {
 // ---------- Grupo 4: escenarios 10 y 12 ----------
 async function grupo4(usuario, otro) {
   const servidor = await urlPropia();
-  const meterInventados = async (d) => {
-    await boton(d.p, 'Meter datos inventados en este dispositivo').click();
-    await ver(texto(d.p, /Datos inventados listos/));
-  };
+  const meterInventados = (d) => meterDatosInventados(d);
   const c = await abrirDispositivo('g4-C', 'movil', servidor);
   const d = await abrirDispositivo('g4-D', 'ordenador', servidor);
   let movimientosC = 0;
@@ -880,7 +881,7 @@ async function grupo5(usuario) {
     await boton(e.p, 'Enviar enlace').click();
     await ver(texto(e.p, /te hemos enviado un enlace/));
     const enlace = await hasta(async () => {
-      const lista = await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${usuario.correo}`)}`)).json();
+      const lista = await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${enServidor(usuario.correo)}`)}`)).json();
       if (!lista.messages?.length) return null;
       const correo = await (await fetch(`${MAILPIT}/api/v1/message/${lista.messages[0].ID}`)).json();
       return (correo.HTML || correo.Text).match(/https?:\/\/[^"'\s<>)]*\/auth\/v1\/verify[^"'\s<>)]*/)?.[0].replace(/&amp;/g, '&');
@@ -939,7 +940,7 @@ async function sinTokens(p, cuando) {
 // Consulta a la base del Supabase local (solo con BD_LOCAL).
 const sql = (consulta) => execFileSync('psql', [BASE_DATOS, '-tAc', consulta]).toString().trim();
 const literal = (valor) => `'${valor.replace(/'/g, "''")}'`; // Texto entre comillas para SQL.
-const idUsuario = (correo) => `(select id from auth.users where email = ${literal(correo)})`; // Su id.
+const idUsuario = (correo) => `(select id from auth.users where email = ${literal(enServidor(correo))})`; // Su id.
 // Fotos cifradas que hay en el almacén del usuario.
 const fotosEnAlmacen = (correo) => Number(sql(`select count(*) from storage.objects where bucket_id = 'tickets' and name like ${idUsuario(correo)}::text || '/%'`));
 const esperarAlmacen = async (correo, n) => {
@@ -1004,8 +1005,8 @@ async function olvidarSesionLocal(d, url) {
   await d.p.waitForTimeout(1200); // Que acabe de guardar.
   // Primero se sale de la app (para que no vuelva a escribir lo que se borra) a un archivo de la misma web.
   await d.p.goto(`${url}manifest.webmanifest`);
-  await d.p.evaluate(async () => {
-    const bd = await new Promise((ok, mal) => { const r = indexedDB.open('auren-prueba-boveda'); r.onsuccess = () => ok(r.result); r.onerror = mal; });
+  await d.p.evaluate(async (nombre) => {
+    const bd = await new Promise((ok, mal) => { const r = indexedDB.open(nombre); r.onsuccess = () => ok(r.result); r.onerror = mal; });
     await new Promise((ok, mal) => {
       const t = bd.transaction('boveda', 'readwrite');
       for (const clave of ['llaveSync', 'sesionSync', 'estadoSync', 'copiaPrevia']) t.objectStore('boveda').delete(clave);
@@ -1013,13 +1014,26 @@ async function olvidarSesionLocal(d, url) {
       t.onerror = mal;
     });
     bd.close();
-  });
+  }, BOVEDA);
   await d.p.goto(url);
 }
 
+// Deja datos de ejemplo en un dispositivo sin sesión, como quien viene de la app sin cuenta. La copia de prueba
+// tiene un botón para eso; en la app real se apuntan con una cuenta de usar y tirar y se olvida la sesión.
 async function meterDatosInventados(d) {
-  await boton(d.p, 'Meter datos inventados en este dispositivo').click();
-  await ver(texto(d.p, /Datos inventados listos/));
+  await ver(boton(d.p, 'Entrar'));
+  if (BOVEDA === 'auren-prueba-boveda') {
+    await boton(d.p, 'Meter datos inventados en este dispositivo').click();
+    await ver(texto(d.p, /Datos inventados listos/));
+    return;
+  }
+  await acceder(d.p, usuarioNuevo());
+  await sincronizado(d.p);
+  await enAjustes(d.p);
+  await boton(d.p, 'Cargar datos de ejemplo').click();
+  await sincronizado(d.p);
+  await olvidarSesionLocal(d, d.servidor.url);
+  await ver(boton(d.p, 'Entrar'));
 }
 
 // Cuántas filas hay con esa nota (primero espera a que la pantalla de Movimientos esté dibujada).
@@ -1456,7 +1470,7 @@ async function grupo12() {
     // Ahora se puede escribir otro código.
     await ver(visible(campoCodigo(d.p)));
     if (nombreFoto) await foto(d.p, nombreFoto, NO_VALE);
-    exigir(sql(`select count(*) from auth.users where email = ${literal(tercero.correo)}`) === '0', 'se ha creado la cuenta');
+    exigir(sql(`select count(*) from auth.users where email = ${literal(enServidor(tercero.correo))}`) === '0', 'se ha creado la cuenta');
     await d.contexto.close();
   }
 

@@ -21,6 +21,8 @@ import { t } from '@/compartido/idioma/traducir';
 
 // Marco común.
 import { MarcoSesion } from './MarcoSesion';
+// El correo sin la marca de la prueba.
+import { correoVisible } from './correo';
 // Estado de la sesión.
 import { useSesion } from './sesion';
 
@@ -48,7 +50,7 @@ export function PantallaOtraCuenta() {
     <MarcoSesion titulo={t('Este dispositivo es de otra cuenta')}>
       <Tarjeta>
         <Text style={texto.normal}>
-          {t('Has entrado con {0}, pero los datos guardados aquí son de otra cuenta. No se van a mezclar ni a subir.', correo ?? '')}
+          {t('Has entrado con {0}, pero los datos guardados aquí son de otra cuenta. No se van a mezclar ni a subir.', correoVisible(correo ?? ''))}
         </Text>
         <Boton titulo={t('Volver y entrar con la otra cuenta')} onPress={() => void useSesion.getState().volverAEntrar()} />
         <Boton titulo={t('Borrar los datos de este dispositivo')} variante="peligro" onPress={borrar} />
