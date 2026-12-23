@@ -8,8 +8,8 @@
 // Usamos la librería "zustand" para el estado y su complemento "persist" para
 // que los datos se guarden automáticamente en el propio móvil. En la web app se
 // guardan CIFRADOS (ver src/features/seguridad); en la app nativa, en
-// AsyncStorage. No hay conexión con bancos. En esta versión de prueba, además,
-// se sincronizan CIFRADOS entre tus dispositivos (ver features/sincronizacion).
+// AsyncStorage. No hay conexión con bancos. Además, en la web se sincronizan
+// CIFRADOS entre tus dispositivos (ver features/sincronizacion).
 // =============================================================================
 
 // useSyncExternalStore permite a un componente "escuchar" un valor que vive fuera de React.
@@ -19,6 +19,8 @@ import { create } from 'zustand';
 // persist guarda el almacén en el dispositivo; createJSONStorage lo convierte en texto.
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+// Nombres de almacenamiento (app real o prueba).
+import { NOMBRES } from '@/compartido/entorno';
 // Utilidades de fechas.
 import { mesActual } from '@/compartido/fechas';
 // Redondeo a céntimos.
@@ -145,8 +147,8 @@ interface Acciones {
 
 // El estado completo: datos guardados + periodo que se está viendo + modo privado + acciones.
 // mesSeleccionado es el mes elegido; rango, si se eligieron varios meses (null = un solo mes).
-// modoPrivado indica si las cifras están ocultas ahora mismo (no se guarda: al abrir la app
-// vale lo que diga privadoAlAbrir).
+// modoPrivado indica si las cifras están ocultas ahora mismo (el ojo). Se guarda en el dispositivo,
+// así la app se abre como se dejó; no forma parte de DatosGuardados (ver partialize).
 export type EstadoApp = DatosGuardados & { mesSeleccionado: string; rango: RangoMeses | null; modoPrivado: boolean } & Acciones;
 
 // Datos con los que arranca la app la primera vez (todo vacío).
@@ -216,7 +218,7 @@ export const useAlmacen = create<EstadoApp>()(
       mesSeleccionado: mesActual(),
       // Sin rango: se ve un solo mes.
       rango: null,
-      // Cifras a la vista hasta que se carguen los datos (entonces manda privadoAlAbrir).
+      // Cifras a la vista hasta que se carguen los datos (entonces manda lo guardado, o privadoAlAbrir).
       modoPrivado: false,
 
       // ----- CUENTAS -----
@@ -474,7 +476,7 @@ export const useAlmacen = create<EstadoApp>()(
     }),
     {
       // Nombre con el que se guardan los datos en el dispositivo.
-      name: 'auren-prueba-datos',
+      name: NOMBRES.datos, // 'cuentas-claras-datos' en la app real (src/compartido/entorno.ts).
       // Guardamos en formato JSON en el almacenamiento del dispositivo (cifrado en la web).
       storage: createJSONStorage(() => crearAlmacenamientoDatos()),
       // Si los datos guardados no se pueden leer (por ejemplo, cifrado dañado), mostramos la pantalla de error
@@ -489,8 +491,8 @@ export const useAlmacen = create<EstadoApp>()(
       version: VERSION_DATOS,
       // Si los datos guardados son de una versión anterior, los adaptamos al formato actual.
       migrate: (guardados, version) => migrarDatos(guardados, version) as unknown as EstadoApp,
-      // Elegimos qué se guarda: solo los datos, no el mes seleccionado ni las acciones.
-      partialize: (estado): DatosGuardados => ({
+      // Elegimos qué se guarda: los datos y el ojo, no el mes seleccionado ni las acciones.
+      partialize: (estado): DatosGuardados & Pick<EstadoApp, 'modoPrivado'> => ({
         cuentas: estado.cuentas, // Cuentas.
         movimientos: estado.movimientos, // Movimientos.
         recurrentes: estado.recurrentes, // Ingresos mensuales y gastos fijos.
@@ -505,6 +507,9 @@ export const useAlmacen = create<EstadoApp>()(
         suscripcionesIgnoradas: estado.suscripcionesIgnoradas, // Suscripciones descartadas.
         inicio: estado.inicio, // Diseño de Inicio.
         privadoAlAbrir: estado.privadoAlAbrir, // Modo privado al abrir.
+        // El ojo es un ajuste de este dispositivo: se guarda, pero no está en DatosGuardados ni en DATOS_INICIALES
+        // para que no vaya en la copia de seguridad y tocarlo no provoque una subida a Dropbox.
+        modoPrivado: estado.modoPrivado, // ¿Cifras ocultas ahora?
         conflictos: estado.conflictos, // Conflictos por revisar.
       }),
     },

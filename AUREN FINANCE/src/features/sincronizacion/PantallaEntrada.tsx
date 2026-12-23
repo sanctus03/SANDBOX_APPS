@@ -3,15 +3,17 @@
 // -----------------------------------------------------------------------------
 // Sin iniciar sesión no se ve ni se cambia nada. Desde aquí se puede entrar,
 // crear la cuenta (hace falta una invitación: con el enlace sale ya puesta y,
-// sin él, se escribe el código) o pedir el correo para recuperar la contraseña. Como es una
-// versión de prueba, avisa de usar solo datos inventados y ofrece meterlos en
-// este dispositivo (para probar la primera subida).
+// sin él, se escribe el código) o pedir el correo para recuperar la contraseña.
+// Si el dispositivo ya tenía datos de antes (nunca vinculado a una cuenta), lo
+// explica y deja guardar una copia: nadie se queda sin sus datos, tenga o no
+// invitación. En la copia de prueba avisa de usar solo datos inventados y ofrece
+// meterlos en este dispositivo.
 // =============================================================================
 
 // useState guarda lo escrito.
 import { useState } from 'react';
 // Componentes básicos de React Native.
-import { ActivityIndicator, Platform, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 
 // Componentes compartidos.
 import { Boton } from '@/compartido/componentes/Boton';
@@ -23,18 +25,33 @@ import { crearEstilos, espacio, useTema } from '@/compartido/tema';
 import { confirmar } from '@/compartido/utilidades';
 // Datos de la app.
 import { useAlmacen } from '@/datos/almacen';
-// ¿Hay cifrado y bóveda en esta plataforma?
-import { SEGURIDAD_DISPONIBLE } from '@/features/seguridad/plataforma';
+// ¿Es la copia de prueba?
+import { ES_PRUEBA } from '@/compartido/entorno';
+// Copia cifrada de los datos actuales (la misma que la de Ajustes).
+import { nombreArchivoCopia } from '@/features/copia-seguridad/copia';
+import { crearCopiaCifradaCompleta } from '@/features/copia-seguridad/copiaCompleta';
 // Traducción de los textos de la pantalla al idioma elegido.
 import { t } from '@/compartido/idioma/traducir';
 
+// ¿Hay algo apuntado aquí?
+import { hayDatosLocales } from './campos';
+// Guardar una copia en un archivo.
+import { BotonCopiaArchivo } from './BotonCopiaArchivo';
 // Marco común.
 import { MarcoSesion } from './MarcoSesion';
 // Estado de la sesión.
-import { hayDatosLocales, useSesion } from './sesion';
+import { useSesion } from './sesion';
 
 // Qué formulario se ve.
 type Modo = 'entrar' | 'crear' | 'olvidada';
+
+// Copia cifrada de todo lo que hay ahora en el dispositivo (datos y fotos).
+async function copiaDeAhora(contrasena: string): Promise<{ nombre: string; contenido: string }> {
+  // Momento de la copia.
+  const ahora = new Date();
+  // Nombre y contenido.
+  return { nombre: nombreArchivoCopia(ahora), contenido: await crearCopiaCifradaCompleta(ahora, contrasena) };
+}
 
 // Componente PantallaEntrada.
 export function PantallaEntrada() {
@@ -68,15 +85,8 @@ export function PantallaEntrada() {
   const [hecho, setHecho] = useState<string | null>(null);
   // Trabajando (derivar las llaves tarda un momento).
   const [ocupado, setOcupado] = useState(false);
-
-  // La app nativa no puede cifrar como hace falta: esta prueba funciona en la web.
-  if (Platform.OS !== 'web' || !SEGURIDAD_DISPONIBLE) {
-    return (
-      <MarcoSesion titulo={t('Versión de prueba')} explicacion={t('La sincronización de esta prueba funciona en la web app, en un navegador actualizado. Ábrela desde el navegador del móvil o del ordenador.')}>
-        {null}
-      </MarcoSesion>
-    );
-  }
+  // ¿Hay datos guardados aquí de antes, sin cuenta?
+  const conDatos = useAlmacen((s) => hayDatosLocales(s)) && !vinculado;
 
   // Cambia de formulario y limpia los mensajes.
   function cambiar(nuevo: Modo) {
@@ -141,8 +151,10 @@ export function PantallaEntrada() {
   return (
     <MarcoSesion
       titulo={modo === 'crear' ? t('Crear cuenta') : modo === 'olvidada' ? t('Recuperar la contraseña') : t('Entrar')}
-      explicacion={t('Versión de prueba: usa solo datos inventados.')}
+      explicacion={conDatos ? t('Tus datos siguen guardados en este dispositivo. Entra o crea tu cuenta para verlos y tenerlos en todos tus dispositivos.') : undefined}
     >
+      {/* Aviso de la copia de prueba. */}
+      {ES_PRUEBA ? <Text style={[texto.secundario, estilos.centrado]}>{t('Versión de prueba: usa solo datos inventados.')}</Text> : null}
       {/* Avisos del arranque. */}
       {aviso ? <Text style={[texto.normal, estilos.centrado, { color: colores.ingreso }]}>{aviso}</Text> : null}
       {errorSesion ? <Text style={[texto.normal, estilos.centrado, { color: colores.gasto }]}>{errorSesion}</Text> : null}
@@ -206,8 +218,10 @@ export function PantallaEntrada() {
         ) : (
           <Boton titulo={t('Volver a entrar')} variante="texto" compacto onPress={() => cambiar('entrar')} />
         )}
-        {/* Solo en un dispositivo que aún no se ha sincronizado (para no pisar datos de una cuenta). */}
-        {!vinculado ? <Boton titulo={t('Meter datos inventados en este dispositivo')} icono="flask-outline" variante="texto" compacto onPress={datosInventados} /> : null}
+        {/* Sus datos, en un archivo, aunque aún no tenga cuenta. */}
+        {conDatos ? <BotonCopiaArchivo titulo={t('Guardar una copia de mis datos')} preparar={copiaDeAhora} /> : null}
+        {/* Solo en la prueba y en un dispositivo sin sincronizar (para no pisar datos de una cuenta). */}
+        {ES_PRUEBA && !vinculado ? <Boton titulo={t('Meter datos inventados en este dispositivo')} icono="flask-outline" variante="texto" compacto onPress={datosInventados} /> : null}
       </View>
     </MarcoSesion>
   );

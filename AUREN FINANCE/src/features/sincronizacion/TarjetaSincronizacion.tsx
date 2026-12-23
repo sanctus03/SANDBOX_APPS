@@ -34,6 +34,8 @@ import { t } from '@/compartido/idioma/traducir';
 import { BotonCopiaArchivo } from './BotonCopiaArchivo';
 // Acciones del controlador.
 import { confirmarBorrado, nombreDeEste, recuperarDeLaNube, sincronizarAhora } from './controlador';
+// El correo sin la marca de la prueba.
+import { correoVisible } from './correo';
 // Copia previa.
 import { fechaCopiaPrevia, restaurarCopiaPrevia } from './copiaPrevia';
 // Estado de la sincronización.
@@ -125,7 +127,7 @@ export function TarjetaSincronizacion() {
       {/* Detalles. */}
       <View style={estilos.detalles}>
         <Text style={texto.secundario}>{t('Última sincronización: {0}', textoUltimaSync(estado.ultimaSync))}</Text>
-        <Text style={texto.secundario}>{t('Cuenta: {0}', correo ?? '')}</Text>
+        <Text style={texto.secundario}>{t('Cuenta: {0}', correoVisible(correo ?? ''))}</Text>
         <Text style={texto.secundario}>{t('Este dispositivo: {0}', nombreDeEste())}</Text>
       </View>
       {/* Borrado masivo en espera. */}

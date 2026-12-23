@@ -17,6 +17,8 @@ import { Tarjeta } from '@/compartido/componentes/Tarjeta';
 import { crearEstilos, espacio, radio, useTema } from '@/compartido/tema';
 // Datos de la app.
 import { useAlmacen } from '@/datos/almacen';
+// ¿Modo privado?
+import { usePrivado } from '@/features/privacidad/privacidad';
 // Traducción de los textos de la pantalla al idioma elegido.
 import { t } from '@/compartido/idioma/traducir';
 
@@ -52,6 +54,8 @@ export default function PantallaConflictos() {
   const cuentas = useAlmacen((s) => s.cuentas);
   const movimientos = useAlmacen((s) => s.movimientos);
   const moneda = useAlmacen((s) => s.moneda);
+  // ¿Cifras ocultas? (el ojo de la cabecera).
+  const privado = usePrivado();
   // Sin nada pendiente.
   if (conflictos.length === 0) {
     return (
@@ -65,7 +69,7 @@ export default function PantallaConflictos() {
     <Pantalla>
       {conflictos.map((conflicto) => {
         // En palabras.
-        const palabras = describirConflicto(conflicto, { cuentas, movimientos, moneda });
+        const palabras = describirConflicto(conflicto, { cuentas, movimientos, moneda, privado });
         return (
           <Tarjeta key={conflicto.id} titulo={palabras.titulo} icono="git-compare-outline">
             <Text style={texto.secundario}>{palabras.explicacion}</Text>

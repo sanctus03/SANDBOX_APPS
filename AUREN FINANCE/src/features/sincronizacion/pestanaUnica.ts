@@ -7,6 +7,8 @@
 // enseña un aviso con el botón «Usar aquí», que roba el cerrojo y recarga.
 // =============================================================================
 
+// Nombres de almacenamiento (app real o prueba).
+import { NOMBRES } from '@/compartido/entorno';
 // create crea el estado que leen las pantallas.
 import { create } from 'zustand';
 
@@ -14,7 +16,7 @@ import { create } from 'zustand';
 import { vaciarPendientes } from '@/features/seguridad/boveda';
 
 // Nombre del cerrojo.
-const NOMBRE = 'auren-prueba-pestana';
+const NOMBRE = NOMBRES.pestana;
 // Espera antes de recargar, para que la otra pestaña termine de guardar (milisegundos).
 const ESPERA_RECARGA = 600;
 

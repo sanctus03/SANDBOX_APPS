@@ -1,26 +1,33 @@
-# Web app de la prueba
+# Web app (instalar en el iPhone sin App Store)
 
-Esta carpeta convierte la app en una **web app**: una página que se puede añadir a la pantalla de inicio del móvil, se abre a pantalla completa y funciona sin conexión.
+Esta carpeta contiene todo lo necesario para publicar **Auren Finance** como una **web app**: una página web que, al añadirla a la pantalla de inicio del iPhone, se abre como una app normal (con su icono, a pantalla completa y sin las barras de Safari), funciona **sin conexión** y guarda los datos **cifrados en el dispositivo** (y, con tu cuenta, sincronizados cifrados entre tus dispositivos).
 
-Es la **versión de prueba** (`Auren Prueba`): no es la app real ni comparte datos con ella, y su icono lleva la banda «PRUEBA». Usa solo datos inventados. Desde este repositorio no se publica sola en ningún sitio.
+La app se publica gratis en **GitHub Pages** cada vez que se actualiza la rama `main` (lo hace el flujo [`.github/workflows/publicar-web.yml`](../.github/workflows/publicar-web.yml)).
 
-La política de seguridad (CSP) solo deja enviar datos al proyecto de Supabase de la prueba. La copia automática en Dropbox está apagada.
+## Cómo instalarla en el iPhone
+
+1. Abre la dirección de la app en **Safari**: <https://sanctus03.github.io/Auren_Finance/>
+2. Pulsa el botón **Compartir** (el cuadrado con una flecha hacia arriba).
+3. Elige **Añadir a pantalla de inicio** y pulsa **Añadir**.
+4. Abre la app siempre desde el nuevo icono **Auren Finance**.
+
+> Importante: los datos de la app abierta desde el icono son **distintos** de los de Safari. Usa siempre el icono. Para tener tus datos en otro sitio (o en otro móvil), entra allí con tu cuenta; los que aún no estén en ella se pasan con **Ajustes → Copia de seguridad**.
 
 ## Archivos
 
 | Archivo | Qué hace |
 | --- | --- |
 | `preparar-web-app.mjs` | Se ejecuta después de `expo export -p web`. Añade los iconos, el manifiesto, las etiquetas para el iPhone, el service worker, `404.html` y `.nojekyll` a la carpeta `dist/`. |
+| `entorno.js` | Lo que cambia en la app de prueba (`EXPO_PUBLIC_ENTORNO=prueba`): nombre, identificadores y prefijo de la caché. Lo usan `app.config.js` y `preparar-web-app.mjs`, que además escribe en la CSP las direcciones permitidas (Dropbox y Supabase). |
 | `sw-plantilla.js` | Plantilla del **service worker**: el programa que guarda una copia de la app en el móvil para que abra al instante y funcione sin conexión. |
 | `iniciar-web-app.js` | Programa de arranque de la web. Al publicar se guarda como `iniciar-web-app-<huella>.js` (la huella cambia con su contenido), para que ningún service worker antiguo lo encuentre en su copia vieja. |
 | `iconos/` | Iconos de la app para la pantalla de inicio (iPhone y Android). |
 | `logo-fuente.png` | Logo original (la "A" verde con un gráfico de barras sobre fondo oscuro). De él salen todos los iconos. |
-| `marcar-iconos-prueba.py` | Pone la banda «PRUEBA» en los iconos de la web y el favicon, partiendo de los originales de `iconos-originales/`. |
 | `generar-iconos.py` | Script que crea, a partir del logo, los iconos de la web app, el favicon, el logo de la cabecera de Inicio (`assets/logo.png`) y los iconos de la app nativa. Solo hace falta si cambia el logo. |
 
 ## Nombre al guardarla en la pantalla de inicio
 
-El icono se llama **Auren Prueba**. Ese nombre sale de `app.json` (`expo.web.name` y `expo.web.shortName`).
+Al añadir la web a la pantalla de inicio, el icono se llama **Auren Finance**. Ese nombre sale de `app.json` (`expo.web.name` y `expo.web.shortName`) y solo se usa ahí (manifiesto y etiqueta `apple-mobile-web-app-title`). Dentro de la app, la cabecera de Inicio muestra el logo.
 
 ## Cómo se genera la web app
 
@@ -28,9 +35,14 @@ El icono se llama **Auren Prueba**. Ese nombre sale de `app.json` (`expo.web.nam
 npm run web:exportar
 ```
 
-Exporta la web a `dist/` (`expo export -p web`) y añade lo de web app (`preparar-web-app.mjs`). La carpeta de publicación sale de `app.json` (`experiments.baseUrl`) o de la variable `CARPETA_WEB`.
+Esta orden hace dos cosas:
 
-Si cambias los iconos con `generar-iconos.py`, copia los nuevos a `iconos-originales/` y vuelve a ejecutar `marcar-iconos-prueba.py`.
+1. `expo export -p web` convierte la app en una web normal dentro de `dist/`.
+2. `node web-app/preparar-web-app.mjs` la convierte en web app.
+
+La carpeta donde se publica (`/Auren_Finance`) sale del **nombre del repositorio**: el flujo de publicación la pasa en `CARPETA_WEB` y la leen `app.config.js` y `preparar-web-app.mjs`. Si el repositorio cambia de nombre, basta con volver a publicar (pestaña *Actions → Publicar web app → Run workflow*) y la app se genera para la dirección nueva. En el ordenador se usa la de `app.json` (`experiments.baseUrl`).
+
+Para probarla en el ordenador: `npx expo serve` y abre la dirección que indica, añadiendo `/Auren_Finance/` al final.
 
 ## Pantallas con esquinas redondeadas y barra de inicio (iPhone)
 
@@ -48,4 +60,4 @@ La primera vez que se abre la app, el **service worker** descarga y guarda todos
 - **El resto de archivos** (código, iconos, fuentes) salen siempre de la copia guardada, así la app abre al instante. Se busca primero en la copia de la versión actual y solo después en la anterior, para no mezclar archivos de dos versiones.
 - **Cuando se publica una versión nueva**, el service worker la descarga solo y la usa la siguiente vez que se abre la app. Si no ves un cambio, cierra la app del todo y vuelve a abrirla.
 
-Tus datos (cuentas, movimientos...) no forman parte de esta copia: se guardan aparte, en el almacenamiento del navegador, y nunca salen del dispositivo.
+Tus datos (cuentas, movimientos...) no forman parte de esta copia: se guardan aparte, en el almacenamiento del navegador, y solo salen del dispositivo cifrados (sincronización y copia en Dropbox).

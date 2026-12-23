@@ -1,6 +1,6 @@
-# Sincronización entre dispositivos (versión de prueba)
+# Sincronización entre dispositivos
 
-Usa solo datos inventados. El diseño completo está en `docs/sincronizacion.md`.
+El diseño completo está en `docs/sincronizacion.md`.
 
 ## Qué hace
 
@@ -14,7 +14,7 @@ Usa solo datos inventados. El diseño completo está en `docs/sincronizacion.md`
 - La primera vez eliges entre unir tus datos con los de la cuenta o usar solo los de la nube. Antes se guarda una copia previa.
 - Si cambias lo mismo en dos dispositivos, aparece en "por revisar" y eliges con cuál te quedas.
 - Las fotos de los tickets también se sincronizan, cifradas.
-- Funciona en la web (también instalada en el móvil), no en la app nativa.
+- Funciona en la web (también instalada en el móvil), no en la app nativa (allí la app se abre como antes, sin cuenta).
 
 ## Qué no hace
 
@@ -25,6 +25,7 @@ Usa solo datos inventados. El diseño completo está en `docs/sincronizacion.md`
 | Archivo | Para qué sirve |
 | --- | --- |
 | `tipos.ts` | Las formas de los datos que comparten todas las piezas. |
+| `correo.ts`, `disponible.ts` | El correo que se envía (con `+prueba` en la app de prueba) y dónde hay sincronización. |
 | `configuracion.ts` | La dirección y la clave pública del proyecto de Supabase. |
 | `cliente.ts` | La conexión con Supabase. La sesión se guarda cifrada. |
 | `servidor.ts` | Las llamadas al servidor. |
@@ -44,7 +45,7 @@ Usa solo datos inventados. El diseño completo está en `docs/sincronizacion.md`
 | `Pantalla*.tsx`, `MarcoSesion.tsx` | Las pantallas de entrada, código, recuperación, primera vez y conflictos. |
 | `IndicadorSync.tsx`, `TarjetaSincronizacion.tsx` | El estado en la cabecera y el apartado de Ajustes. |
 | `TarjetaInvitaciones.tsx` | La tarjeta «Invitar a alguien» de Ajustes. |
-| `DialogoBorrado.tsx`, `BotonCopiaArchivo.tsx`, `MarcaPrueba.tsx` | Aviso de borrado masivo, guardar la copia en un archivo y la marca "Prueba". |
+| `DialogoBorrado.tsx`, `BotonCopiaArchivo.tsx`, `MarcaPrueba.tsx` | Aviso de borrado masivo, guardar la copia en un archivo y la marca "Prueba" (solo en la app de prueba). |
 | `proyecto.json` | La dirección y la clave pública del proyecto real. |
 | `servidorEnMemoria.ts` | Un servidor de mentira para las pruebas. |
 | `*.test.ts` | Las pruebas automáticas. |

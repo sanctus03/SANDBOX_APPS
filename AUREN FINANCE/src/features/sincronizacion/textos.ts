@@ -21,6 +21,8 @@ import { infoTipoCuenta, type Cuenta, type TipoCuenta } from '@/features/cuentas
 import { buscarCategoria } from '@/features/movimientos/categorias';
 // Tipo Movimiento.
 import type { Movimiento } from '@/features/movimientos/tipos';
+// Cómo se tapa un importe en modo privado.
+import { CIFRA_OCULTA, ocultarImporte } from '@/features/privacidad/privacidad';
 
 // Tipos de la sincronización.
 import type { Conflicto, Datos, EstadoVisible, MotivoError, TipoRegistro } from './tipos';
@@ -162,7 +164,11 @@ export interface ContextoConflicto {
   cuentas: Cuenta[]; // Cuentas actuales.
   movimientos: Movimiento[]; // Movimientos actuales.
   moneda: CodigoMoneda; // Moneda de la app.
+  privado?: boolean; // ¿Modo privado? (los importes salen como «•••• €»).
 }
+
+// Un importe con su moneda, o tapado en modo privado.
+const dinero = (importe: number, contexto: ContextoConflicto): string => (contexto.privado ? ocultarImporte(contexto.moneda) : formatearMoneda(importe, contexto.moneda));
 
 // Un lado del conflicto, listo para pintar.
 export interface LadoConflicto {
@@ -223,11 +229,11 @@ function valorCampo(campo: string, datos: Datos, id: string, contexto: ContextoC
   // Valor guardado.
   const valor = datos[campo];
   // El saldo se calcula a partir del inicial.
-  if (campo === 'saldoInicial') return formatearMoneda(saldoVisible(id, valor, contexto), contexto.moneda);
+  if (campo === 'saldoInicial') return dinero(saldoVisible(id, valor, contexto), contexto);
   // Sin valor.
   if (valor === null || valor === undefined || valor === '') return campo === 'cuentaId' ? t('Sin cuenta') : t('Vacío');
   // Importes.
-  if (['importe', 'meta', 'ahorrado', 'limite', 'aportacionMensual'].includes(campo)) return formatearMoneda(numero(valor), contexto.moneda);
+  if (['importe', 'meta', 'ahorrado', 'limite', 'aportacionMensual'].includes(campo)) return dinero(numero(valor), contexto);
   // Porcentajes.
   if (campo === 'tae' || campo === 'rentabilidadEsperada') return `${numero(valor)} %`;
   // Fechas.
@@ -247,8 +253,8 @@ function valorCampo(campo: string, datos: Datos, id: string, contexto: ContextoC
   if (campo === 'base') return valor === 'tras-fijos' ? t('Después de los gastos fijos') : t('Sobre los ingresos');
   // Colores e iconos no se pueden leer como texto.
   if (campo === 'color' || campo === 'icono') return t('Distinto en cada dispositivo');
-  // El resto, tal cual.
-  return String(valor);
+  // El resto, tal cual (un número sin formato conocido podría ser dinero: tapado en modo privado).
+  return contexto.privado && typeof valor === 'number' && campo !== 'diaDelMes' ? CIFRA_OCULTA : String(valor);
 }
 
 // Nombre del elemento afectado («Gasto «Cena»», «Cuenta «Ahorro»»...).

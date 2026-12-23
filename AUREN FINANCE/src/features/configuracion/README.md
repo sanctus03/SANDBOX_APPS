@@ -2,7 +2,7 @@
 
 Página **Configuración**, en la pestaña **Ajustes** de la barra inferior (el nombre corto cabe mejor en móviles estrechos). Desde la versión 1.6.5 se ordena así:
 
-0. **Estado** (`TarjetaEstado.tsx`): el logo, el nombre, la **versión** y unas chapas que dicen de un vistazo cómo está protegida la app (**Datos cifrados**, **Con código** o **Sin código**, **Face ID** si está activado y **Solo en tu móvil**). Sin código, recuerda que conviene poner uno.
+0. **Estado** (`TarjetaEstado.tsx`): el logo, el nombre, la **versión** y unas chapas que dicen de un vistazo cómo está protegida la app (**Datos cifrados**, **Con código** o **Sin código**, **Face ID** si está activado y, en la web app, **En tus dispositivos**). Sin código, recuerda que conviene poner uno.
 1. **Tu dinero**: el reparto de ingresos en la tarjeta desplegable **Plantillas del reparto** (plantillas rápidas, la **Personalizada** con los porcentajes en % o en euros y las secciones propias y, más abajo, sobre qué se aplican los porcentajes; ver `src/features/reparto`) y el desplegable **Configuración de cuentas** (`src/features/cuentas/TarjetaConfigCuentas.tsx`), con la gestión de cuentas y la **unidad monetaria**.
 2. **Apariencia**: modo claro, oscuro o automático (`TarjetaApariencia.tsx`), **Efectos** (`TarjetaEfectos.tsx`: animaciones «Como el móvil», «Todas» o «Mínimas» y superficies de «Cristal» o «Sólidas») e **idioma**, español o inglés (`TarjetaIdioma.tsx`).
 3. **Seguridad y privacidad**: código (PIN o contraseña), Face ID y bloqueo automático (ver `src/features/seguridad`).
@@ -29,7 +29,7 @@ Los colores de la app están en `src/compartido/tema.ts`, en dos paletas con los
 ## Novedades de la 1.7
 
 - **Apariencia → Inicio a tu gusto** (`TarjetaPersonalizarInicio.tsx`, en `src/features/inicio`): abre «Personalizar Inicio».
-- **Seguridad y privacidad → Modo privado** (`TarjetaPrivacidad.tsx`, en `src/features/privacidad`): ocultar las cifras ahora y al abrir la app.
+- **Seguridad y privacidad → Modo privado** (`TarjetaPrivacidad.tsx`, en `src/features/privacidad`): ocultar las cifras ahora (lo mismo que el ojo de arriba, que se recuerda) y, opcionalmente, cada vez que se vuelve a la app.
 
 ## Aspecto (desde la 1.7.6)
 

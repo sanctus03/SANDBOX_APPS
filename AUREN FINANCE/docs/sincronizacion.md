@@ -1,6 +1,12 @@
 # Sincronización entre dispositivos · diseño
 
-Este documento es el contrato de la versión de prueba: qué hace cada pieza, qué reglas no se pueden romper y por qué.
+Este documento es el contrato de la sincronización (desde la 2.0): qué hace cada pieza, qué reglas no se pueden romper y por qué.
+
+## App real y app de prueba
+
+`src/compartido/entorno.ts` reúne todo lo que cambia con `EXPO_PUBLIC_ENTORNO=prueba`: nombres de almacenamiento, cerrojo, caché del service worker y nombre de la app. Las dos comparten dominio y proyecto de Supabase, así que la de prueba no tiene Dropbox y envía a Supabase el correo con `+prueba` antes de la `@` (en pantalla se ve el normal): son cuentas distintas. Sin la variable, los nombres son los de siempre de la app real.
+
+En un dispositivo que ya tenía datos, al actualizar se pide entrar o crear una cuenta (con la opción de guardar antes una copia); la primera vez se hace una copia previa y se sube todo. La versión de datos es la 7 (añade `conflictos`).
 
 ## La idea en una frase
 

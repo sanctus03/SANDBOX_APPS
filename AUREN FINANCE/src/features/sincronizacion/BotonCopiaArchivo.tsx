@@ -1,9 +1,10 @@
 // =============================================================================
 // GUARDAR LA COPIA PREVIA EN UN ARCHIVO
 // -----------------------------------------------------------------------------
-// Botón que saca la copia hecha antes de la primera sincronización a un archivo
-// CIFRADO con una contraseña, con la misma ventana y el mismo formato que las
-// copias de seguridad de Ajustes (se puede recuperar desde allí).
+// Botón que saca una copia a un archivo CIFRADO con una contraseña, con la
+// misma ventana y el mismo formato que las copias de seguridad de Ajustes (se
+// puede recuperar desde allí). Sin indicar nada, saca la copia hecha antes de la
+// primera sincronización; la pantalla de entrada le pide los datos actuales.
 // =============================================================================
 
 // useState guarda la ventana y el archivo preparado.
@@ -21,8 +22,11 @@ import { t } from '@/compartido/idioma/traducir';
 // Copia previa.
 import { archivoCopiaPrevia } from './copiaPrevia';
 
+// Qué archivo se guarda (null = no hay nada que copiar).
+type Preparar = (contrasena: string) => Promise<{ nombre: string; contenido: string } | null>;
+
 // Componente BotonCopiaArchivo.
-export function BotonCopiaArchivo() {
+export function BotonCopiaArchivo({ titulo, preparar = archivoCopiaPrevia }: { titulo?: string; preparar?: Preparar }) {
   // ¿Ventana abierta?
   const [abierta, setAbierta] = useState(false);
   // Archivo cifrado ya preparado.
@@ -37,7 +41,7 @@ export function BotonCopiaArchivo() {
   // Cifra con la contraseña elegida (devuelve un error o null).
   async function cifrar(contrasena: string): Promise<string | null> {
     try {
-      const archivo = await archivoCopiaPrevia(contrasena);
+      const archivo = await preparar(contrasena);
       if (!archivo) return t('Ya no hay copia previa.');
       setPreparado(archivo);
       return null;
@@ -56,7 +60,7 @@ export function BotonCopiaArchivo() {
   // Botón y ventana.
   return (
     <>
-      <Boton titulo={t('Guardar la copia en un archivo')} icono="download-outline" variante="texto" compacto onPress={() => setAbierta(true)} />
+      <Boton titulo={titulo ?? t('Guardar la copia en un archivo')} icono="download-outline" variante="texto" compacto onPress={() => setAbierta(true)} />
       <VentanaContrasena
         visible={abierta}
         titulo={t('Contraseña de la copia')}

@@ -12,8 +12,9 @@
 //      SEGURIDAD DE CONTENIDOS (CSP): una lista de lo único que la página puede
 //      cargar y ejecutar. Cualquier otra cosa (código inyectado, scripts de
 //      otras webs, envíos de datos a otros servidores) la bloquea el navegador.
-//      El único servidor de fuera al que la app puede enviar datos es su
-//      proyecto de Supabase (para la sincronización, con todo ya cifrado).
+//      Los únicos servidores de fuera a los que la app puede enviar datos son
+//      su proyecto de Supabase (sincronización) y Dropbox (copia automática, si
+//      la activas), siempre con todo ya cifrado.
 //   4. Crea el "service worker" (sw.js) que guarda una copia de la app en el
 //      móvil para que abra rápido y funcione sin conexión.
 //   5. Crea 404.html, una copia de index.html que GitHub Pages muestra cuando
@@ -28,16 +29,21 @@ import { createHash } from 'node:crypto';
 // Funciones para leer, escribir y copiar archivos.
 import { cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 // Funciones para trabajar con rutas de carpetas.
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, join, resolve, relative, sep } from 'node:path';
 // Convierte la dirección de este script en una ruta de carpeta normal.
 import { fileURLToPath } from 'node:url';
+// Cambios de la copia de prueba (CommonJS, compartido con app.config.js).
+import entorno from './entorno.js';
 
 // Carpeta donde está este script (web-app/).
 const CARPETA_SCRIPT = dirname(fileURLToPath(import.meta.url));
+// Nombre, prefijo del service worker y si es la prueba.
+const { ES_PRUEBA, PREFIJO_CACHE, configurarEntorno } = entorno;
+
 // Carpeta raíz del proyecto (la que contiene app.json).
 const RAIZ = join(CARPETA_SCRIPT, '..');
 // Carpeta con la app web exportada (la que se pasa al script o dist/ por defecto).
-const DIST = join(RAIZ, process.argv[2] ?? 'dist');
+const DIST = resolve(RAIZ, process.argv[2] ?? 'dist'); // Vale una ruta relativa o completa.
 
 // Si no existe la app exportada, avisamos y paramos.
 if (!existsSync(join(DIST, 'index.html'))) {
@@ -51,7 +57,9 @@ if (!existsSync(join(DIST, 'index.html'))) {
 // Configuración leída de app.json (así no se repite en dos sitios)
 // -----------------------------------------------------------------------------
 // Leemos la configuración de Expo.
-const { expo } = JSON.parse(readFileSync(join(RAIZ, 'app.json'), 'utf8'));
+const { expo: deAppJson } = JSON.parse(readFileSync(join(RAIZ, 'app.json'), 'utf8'));
+// En la copia de prueba cambian el nombre y los identificadores.
+const expo = configurarEntorno(deAppJson);
 // Configuración web (nombre, colores...).
 const web = expo.web ?? {};
 // Carpeta de la web donde se publica la app, sin barra final (por ejemplo "/Auren_Finance"): la que pasa
@@ -73,6 +81,9 @@ if (!ES_HTTP && SUPABASE.protocol !== 'https:') throw new Error('La dirección d
 // Las dos direcciones permitidas: la normal y la del tiempo real (WebSocket seguro, o sin cifrar en local).
 const ORIGENES_SUPABASE = `${SUPABASE.origin} ${ES_HTTP ? 'ws' : 'wss'}://${SUPABASE.host}`;
 
+// Direcciones de Dropbox de la copia automática (la prueba no la tiene).
+const DROPBOX = ES_PRUEBA ? '' : ' https://api.dropboxapi.com https://content.dropboxapi.com';
+
 // -----------------------------------------------------------------------------
 // Política de seguridad de contenidos (CSP)
 // -----------------------------------------------------------------------------
@@ -86,8 +97,9 @@ export const CSP = [
   "style-src 'self' 'unsafe-inline'", // Estilos: React Native Web los crea al vuelo (los estilos no ejecutan código).
   "img-src 'self' data: blob:", // Imágenes: de esta web o creadas en el propio móvil.
   "font-src 'self' data:", // Tipos de letra e iconos.
-  // Conexiones: con esta web y con el proyecto de Supabase de la sincronización (lo que viaja va cifrado).
-  `connect-src 'self' ${ORIGENES_SUPABASE}`,
+  // Conexiones: con esta web, con Dropbox (copia automática, si la activas; no en la prueba) y con el
+  // proyecto de Supabase de la sincronización. Todo lo que sale va cifrado.
+  `connect-src 'self'${DROPBOX} ${ORIGENES_SUPABASE}`,
   "worker-src 'self'", // Service worker: solo el nuestro.
   "manifest-src 'self'", // Manifiesto de la web app.
   "frame-src https://www.tradingview-widget.com https://s.tradingview.com", // Marcos: solo los gráficos de mercados de TradingView.
@@ -235,6 +247,7 @@ const plantilla = readFileSync(join(CARPETA_SCRIPT, 'sw-plantilla.js'), 'utf8');
 const protegerRuta = (ruta) => ruta.replace(/[#?%]/g, (caracter) => encodeURIComponent(caracter));
 // Rellenamos la versión y la lista de archivos.
 const sw = plantilla
+  .replace("'__PREFIJO__'", `'${PREFIJO_CACHE}'`) // Prefijo de las copias (app real o prueba).
   .replace("'__VERSION__'", `'${version}'`) // Versión (con comillas, para no tocar los comentarios).
   .replace('/* __ARCHIVOS__ */ []', JSON.stringify(archivos.map(protegerRuta), null, 2)); // Archivos.
 // Guardamos el service worker en dist/sw.js.

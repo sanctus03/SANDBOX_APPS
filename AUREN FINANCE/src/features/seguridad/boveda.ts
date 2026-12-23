@@ -18,6 +18,8 @@
 // (por ejemplo, un cambio de código mientras se guarda un movimiento).
 // =============================================================================
 
+// Nombres de almacenamiento (app real o prueba).
+import { NOMBRES } from '@/compartido/entorno';
 // Base de datos local (IndexedDB en la web).
 import { baseDatos } from './baseDatosLocal';
 // Cifrado de textos y tipos.
@@ -45,11 +47,11 @@ export const CLAVES = {
 const SECRETOS = {
   [CLAVES.contrasenaCopia]: 'auric-contrasena-copia-v1', // Contraseña de la última copia.
   [CLAVES.sesionNube]: 'auric-sesion-nube-v1', // Sesión de Dropbox.
-  [CLAVES.sesionSync]: 'auren-prueba-sesion-sync-v1', // Sesión de Supabase.
-  [CLAVES.llaveSync]: 'auren-prueba-llave-sync-v1', // Identidad y llave de sincronización.
-  [CLAVES.estadoSync]: 'auren-prueba-estado-sync-v1', // Estado del motor.
-  [CLAVES.copiaPrevia]: 'auren-prueba-copia-previa-v1', // Copia previa a la primera sincronización.
-  [CLAVES.fotosSync]: 'auren-prueba-fotos-sync-v1', // Fotos subidas y por borrar.
+  [CLAVES.sesionSync]: NOMBRES.secretoSesion, // Sesión de Supabase.
+  [CLAVES.llaveSync]: NOMBRES.secretoLlave, // Identidad y llave de sincronización.
+  [CLAVES.estadoSync]: NOMBRES.secretoEstado, // Estado del motor.
+  [CLAVES.copiaPrevia]: NOMBRES.secretoCopiaPrevia, // Copia previa a la primera sincronización.
+  [CLAVES.fotosSync]: NOMBRES.secretoFotos, // Fotos subidas y por borrar.
 } as const;
 
 // Nombre de uno de esos secretos.

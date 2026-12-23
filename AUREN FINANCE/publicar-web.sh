@@ -40,10 +40,14 @@ npm run typecheck
 # Pasa las pruebas automáticas.
 npm test
 
-# Carpeta temporal dentro de la app (preparar-web-app.mjs solo admite rutas relativas a ella).
+# Carpeta temporal dentro de la app (preparar-web-app.mjs admite rutas relativas a ella o completas).
 CONSTRUIDA="dist"
 # Se empieza de cero.
 rm -rf "$CONSTRUIDA"
+
+# Es la copia de prueba: mismo código que la app real, con su propio nombre, almacenamiento y cuentas.
+# Se define aquí, después de las pruebas: varias pruebas comprueban los nombres de la app real.
+export EXPO_PUBLIC_ENTORNO=prueba
 
 # La ruta web la leen app.config.js (al exportar) y preparar-web-app.mjs (al preparar).
 export CARPETA_WEB="$RUTA_WEB"

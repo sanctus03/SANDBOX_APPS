@@ -1,6 +1,6 @@
 # Tickets adjuntos
 
-En el formulario de un gasto o ingreso puedes guardar **hasta 3 fotos del ticket o la factura**. Se guardan **cifradas** en el dispositivo con la misma llave que el resto de tus datos se copian cifradas a tus otros dispositivos (ver `../sincronizacion/fotos.ts`) y van dentro de la **copia de seguridad cifrada**. Llega en la **1.7** y solo en la **web app** (la app nativa aún no tiene la bóveda cifrada, así que allí no se ofrece).
+En el formulario de un gasto o ingreso puedes guardar **hasta 3 fotos del ticket o la factura**. Se guardan **cifradas** en el dispositivo con la misma llave que el resto de tus datos, se copian cifradas a tus otros dispositivos (ver `../sincronizacion/fotos.ts`) y van dentro de la **copia de seguridad cifrada**. Llega en la **1.7** y solo en la **web app** (la app nativa aún no tiene la bóveda cifrada, así que allí no se ofrece).
 
 ## Cómo se usa
 

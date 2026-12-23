@@ -7,6 +7,8 @@
 // puede leer, así que las peticiones de la sesión esperan al desbloqueo.
 // =============================================================================
 
+// Nombres de almacenamiento (app real o prueba).
+import { NOMBRES } from '@/compartido/entorno';
 // Crea el cliente oficial de Supabase (y su tipo).
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
@@ -76,7 +78,7 @@ export function obtenerCliente(): SupabaseClient {
     db: { retry: false }, // Sin reintentos propios: de eso se encarga el planificador (sin internet se sabe al momento).
     auth: {
       storage: almacenSesion, // La sesión, en la bóveda cifrada.
-      storageKey: 'auren-prueba-sesion', // Nombre de la entrada.
+      storageKey: NOMBRES.sesion, // Nombre de la entrada.
       persistSession: true, // Se conserva al cerrar la app.
       autoRefreshToken: true, // Se renueva sola.
       flowType: 'implicit', // Los correos devuelven los tokens en el fragmento de la dirección.

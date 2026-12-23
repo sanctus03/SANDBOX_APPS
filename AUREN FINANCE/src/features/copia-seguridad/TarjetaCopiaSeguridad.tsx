@@ -39,6 +39,8 @@ import { crearCopiaCifradaCompleta, crearCopiaSinCifrar, restaurarCopiaCompleta 
 import { cifradoDisponible } from '@/features/seguridad/cifrado';
 // Contraseña de la última copia, guardada cifrada en el dispositivo.
 import { leerContrasenaCopia, recordarContrasenaCopia } from '@/features/seguridad/boveda';
+// ¿Hay sincronización aquí?
+import { SINCRONIZACION_DISPONIBLE } from '@/features/sincronizacion/disponible';
 // Traducción de los textos de la pantalla al idioma elegido.
 import { t } from '@/compartido/idioma/traducir';
 // Sección de la copia automática en Dropbox.
@@ -147,7 +149,9 @@ export function TarjetaCopiaSeguridad() {
     // Pedimos confirmación, porque se sustituyen los datos actuales.
     const aceptado = await confirmar(
       t('Recuperar copia'), // Título.
-      t('Se sustituirán tus datos actuales por los de la copia del {0} ({1} cuentas y {2} movimientos).', fecha, copia.datos.cuentas.length, copia.datos.movimientos.length), // Mensaje.
+      // Mensaje (con cuenta, el cambio llega a todos los dispositivos).
+      t('Se sustituirán tus datos actuales por los de la copia del {0} ({1} cuentas y {2} movimientos).', fecha, copia.datos.cuentas.length, copia.datos.movimientos.length) +
+        (SINCRONIZACION_DISPONIBLE ? ` ${t('También cambiará en tus otros dispositivos.')}` : ''),
       t('Recuperar'), // Texto del botón.
     );
     // Si no acepta, terminamos.
