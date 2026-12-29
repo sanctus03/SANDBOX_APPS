@@ -112,6 +112,7 @@ function leerCoches(lista: Record<string, unknown>[], idsTaller: Set<string>, id
       ...(c.franquicia === 'sin' || (typeof c.franquicia === 'number' && Number.isFinite(c.franquicia) && c.franquicia >= 0) ? { franquicia: c.franquicia as number | 'sin' } : null),
       ...(c.franquiciaAceptada === true ? { franquiciaAceptada: true } : null),
       ...(c.franquiciaNoAplica === true ? { franquiciaNoAplica: true } : null),
+      ...(c.franquiciaAceptada === true && c.franquiciaCoberturaLunas === true ? { franquiciaCoberturaLunas: true as const } : null),
       // Marca «conf. cierre»: las copias antiguas no la traen (queda sin marcar).
       ...(c.pendienteTaller === true ? { pendienteTaller: true } : null),
       // Fecha de cierre (solo en «Cerrados»): la suya o, en copias de 1.9.1, el antiguo «cierreAproximado». Si no hay, queda '' y leerCopiaCompleta le pone la fecha de la copia.

@@ -159,17 +159,19 @@ function limpiarTaller(datos: Omit<Taller, 'id'>): Omit<Taller, 'id'> {
 }
 
 // Los campos de franquicia que tengan valor (sin guardar «false» ni «undefined»).
-function limpiarFranquicia({ franquicia, franquiciaAceptada, franquiciaNoAplica }: CamposFranquicia): CamposFranquicia {
+function limpiarFranquicia({ franquicia, franquiciaAceptada, franquiciaNoAplica, franquiciaCoberturaLunas }: CamposFranquicia): CamposFranquicia {
   return {
     ...(franquicia !== undefined ? { franquicia } : null),
     ...(franquiciaAceptada ? { franquiciaAceptada: true } : null),
     ...(franquiciaNoAplica ? { franquiciaNoAplica: true } : null),
+    // La cobertura de lunas solo tiene sentido con la franquicia aceptada.
+    ...(franquiciaAceptada && franquiciaCoberturaLunas ? { franquiciaCoberturaLunas: true } : null),
   };
 }
 
 // Un coche con estas marcas de franquicia (quita las que no estén).
 function conFranquicia(coche: Coche, campos: CamposFranquicia): Coche {
-  const { franquicia: _f, franquiciaAceptada: _a, franquiciaNoAplica: _n, ...resto } = coche;
+  const { franquicia: _f, franquiciaAceptada: _a, franquiciaNoAplica: _n, franquiciaCoberturaLunas: _l, ...resto } = coche;
   return { ...resto, ...limpiarFranquicia(campos) };
 }
 
@@ -577,7 +579,7 @@ export const useAlmacen = create<Almacen>()(
             // Los siniestros se suman a los que ya tenía (sin repetir).
             completado.siniestros = unirSiniestros(actual.siniestros ?? [], limpio.siniestros);
             // Franquicia del archivo (carátula): se aplica sin desmarcar nada.
-            const conLectura = aplicarLectura(completado, { franquicia: limpio.franquicia, aceptada: !!limpio.franquiciaAceptada, noAplica: !!limpio.franquiciaNoAplica });
+            const conLectura = aplicarLectura(completado, { franquicia: limpio.franquicia, aceptada: !!limpio.franquiciaAceptada, noAplica: !!limpio.franquiciaNoAplica, coberturaLunas: !!limpio.franquiciaCoberturaLunas });
             if (conLectura.cambiado) franquiciasActualizadas++;
             coches[posicion] = conLectura.coche;
             cochesOmitidos++;
