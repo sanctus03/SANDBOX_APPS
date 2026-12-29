@@ -6,7 +6,7 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
-## 2.9.0 · Documentos en todos los equipos
+## 2.10.0 · Documentos en todos los equipos
 
 *29 de diciembre de 2026*
 
@@ -14,6 +14,24 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 - Se guardan de forma privada en tu cuenta (solo se ven entrando con ella) y se siguen guardando en el equipo, así que se abren sin conexión una vez bajados.
 - En **Datos → Internet** se ve cuántos documentos quedan por subir o bajar y si alguno ha fallado (se reintenta solo).
 - Al quitar un documento, su archivo se borra de internet cuando hace más de 7 días que se subió.
+
+---
+
+## 2.9.0 · Novedades de todas las versiones desde tu último acceso
+
+*29 de diciembre de 2026*
+
+- La ventana **«Novedades»** reúne lo nuevo de todas las versiones publicadas desde la última vez que entraste, cada una con su título y su fecha. Si no hay ninguna pendiente, enseña las tres últimas.
+- Ahora **también se abre sola en el programa de Windows** cuando se actualiza, además de en la web.
+
+---
+
+## 2.8.1 · Ver la carátula desde la lista
+
+*29 de diciembre de 2026*
+
+- Los coches con carátula tienen un botón **«Carátula»** en la propia lista (también en «Cerrados»): la abre en otra pestaña sin entrar en el coche. Si hay varias, abre la más reciente.
+- Si el archivo no está guardado en este equipo, lo dice debajo del botón.
 
 ---
 
