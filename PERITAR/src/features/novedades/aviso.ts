@@ -7,7 +7,7 @@
 // =============================================================================
 
 // Versión de la que habla la ventana. Solo se cambia cuando haya novedades nuevas que contar.
-export const VERSION_NOVEDADES = '2.4.0';
+export const VERSION_NOVEDADES = '2.9.0';
 // Clave donde se apunta la última versión cuyo aviso se ha cerrado.
 export const CLAVE_NOVEDADES = 'peritar-sandbox-novedades-vistas';
 // SANDBOX: Release del programa de Windows de PRUEBAS (no la de la app real).

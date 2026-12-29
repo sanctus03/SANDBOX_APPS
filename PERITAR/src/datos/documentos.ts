@@ -7,8 +7,10 @@
 // admite unos 5 MB. Por eso se guardan aparte, en IndexedDB del navegador:
 //   base de datos «peritar-sandbox-documentos», almacén «archivos», clave = id del documento.
 //
-// Todo es local: no hay red. Solo funciona en la web; en iOS/Android nativos
-// (sin IndexedDB) la función se oculta (puedeAdjuntar() devuelve false).
+// Aquí todo es local. Si se ha entrado en una cuenta, la sincronización (src/sincro)
+// copia además los archivos a internet, en privado, para los demás equipos.
+// Solo funciona en la web; en iOS/Android nativos (sin IndexedDB) la función se
+// oculta (puedeAdjuntar() devuelve false).
 //
 // El almacén de archivos está detrás de una interfaz (AlmacenBlobs) para que las
 // pruebas usen uno en memoria sin necesitar IndexedDB.
@@ -28,9 +30,9 @@ export const TAMANO_MAXIMO_DOCUMENTO = 25 * 1024 * 1024;
 export const LIMITE_ARCHIVOS_COPIA = 50 * 1024 * 1024;
 
 // Nombre legible de cada tipo.
-export const TEXTO_TIPO_DOCUMENTO: Record<TipoDocumento, string> = { rehuse: 'Rehúse', peritacion: 'Peritación', otro: 'Otro' };
+export const TEXTO_TIPO_DOCUMENTO: Record<TipoDocumento, string> = { caratula: 'Carátula', rehuse: 'Rehúse', peritacion: 'Peritación', otro: 'Otro' };
 // Tipos en el orden en que se muestran.
-export const TIPOS_DOCUMENTO: TipoDocumento[] = ['rehuse', 'peritacion', 'otro'];
+export const TIPOS_DOCUMENTO: TipoDocumento[] = ['caratula', 'rehuse', 'peritacion', 'otro'];
 
 // Dónde se guardan los archivos (interfaz común a IndexedDB y a la versión en memoria de las pruebas).
 export interface AlmacenBlobs {
@@ -121,6 +123,37 @@ export function pedirAlmacenamientoPersistente(): void {
   }
 }
 
+// Cómo traer de internet un archivo que no está en este equipo. Lo registra la sincronización
+// (control.ts) mientras hay una sesión abierta; sin ella es null.
+type TraerDeInternet = (id: string) => Promise<Blob | undefined>;
+let traerDeInternet: TraerDeInternet | null = null;
+
+export function fijarTraerDeInternet(traer: TraerDeInternet | null): void {
+  traerDeInternet = traer;
+}
+
+// El archivo de un documento: el de este equipo o, si no está, el de internet (que se guarda aquí).
+// undefined = no está en ninguno de los dos (o no se ha podido traer).
+export async function obtenerArchivo(doc: Pick<Documento, 'id' | 'mime'>): Promise<Blob | undefined> {
+  const almacen = almacenBlobs();
+  if (!almacen) return undefined;
+  const local = await almacen.leer(doc.id);
+  if (local || !traerDeInternet) return local;
+  let traido: Blob | undefined;
+  try {
+    traido = await traerDeInternet(doc.id);
+  } catch {
+    return undefined;
+  }
+  if (!traido) return undefined;
+  const archivo = new Blob([traido], { type: doc.mime || traido.type });
+  // Si no cabe en el equipo, al menos se puede abrir ahora.
+  await almacen.guardar(doc.id, archivo).catch(() => {});
+  return archivo;
+}
+
+const NO_DISPONIBLE = 'Archivo no disponible: no está en este equipo ni en internet.';
+
 // Nuevo id de documento.
 export function crearIdDocumento(): string {
   return `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -204,7 +237,7 @@ export async function reunirArchivos(coches: Coche[]): Promise<ArchivosParaCopia
 }
 
 // Al recuperar una copia: guarda los archivos que trae y quita de los coches los documentos cuyo archivo
-// no se tiene (ni en la copia ni ya en este dispositivo), para no dejar documentos que no se pueden abrir.
+// no se tiene (ni en la copia, ni ya en este dispositivo, ni en internet), para no dejar documentos que no se pueden abrir.
 export async function aplicarArchivosCopia(datos: Datos, archivos: Record<string, string>): Promise<{ datos: Datos; perdidos: number }> {
   const almacen = almacenBlobs();
   let perdidos = 0;
@@ -220,7 +253,8 @@ export async function aplicarArchivosCopia(datos: Datos, archivos: Record<string
             await almacen.guardar(d.id, base64ABlob(archivos[d.id], d.mime));
             disponible = true;
           } else if (almacen) {
-            disponible = (await almacen.leer(d.id)) !== undefined;
+            // Si está en internet se trae: quitar el documento lo acabaría borrando también de allí.
+            disponible = (await obtenerArchivo(d)) !== undefined;
           }
         } catch {
           disponible = false;
@@ -242,13 +276,14 @@ export async function aplicarArchivosCopia(datos: Datos, archivos: Record<string
 // Selector de archivos y abrir / descargar (solo web)
 // ---------------------------------------------------------------------------
 
-// Muestra el selector de archivos del navegador (se pueden elegir varios) y devuelve los elegidos.
-export function elegirArchivos(): Promise<File[]> {
+// Muestra el selector de archivos del navegador y devuelve los elegidos. Por defecto se pueden elegir
+// varios de cualquier tipo; «varios: false» deja uno solo y «acepta» limita los tipos que se ofrecen.
+export function elegirArchivos({ varios = true, acepta = 'application/pdf,image/*,*/*' }: { varios?: boolean; acepta?: string } = {}): Promise<File[]> {
   return new Promise((resolver) => {
     const entrada = document.createElement('input');
     entrada.type = 'file';
-    entrada.multiple = true;
-    entrada.accept = 'application/pdf,image/*,*/*';
+    entrada.multiple = varios;
+    entrada.accept = acepta;
     entrada.addEventListener('change', () => resolver(Array.from(entrada.files ?? [])));
     // Si cierra el selector sin elegir, ninguno.
     entrada.addEventListener('cancel', () => resolver([]));
@@ -261,8 +296,8 @@ export function elegirArchivos(): Promise<File[]> {
 export async function abrirDocumento(doc: Documento): Promise<void> {
   const ventana = window.open('', '_blank');
   try {
-    const blob = await almacenBlobs()?.leer(doc.id);
-    if (!blob) throw new Error('Archivo no disponible: no está guardado en este navegador.');
+    const blob = await obtenerArchivo(doc);
+    if (!blob) throw new Error(NO_DISPONIBLE);
     const direccion = URL.createObjectURL(blob);
     if (ventana) ventana.location.href = direccion;
     else descargarDireccion(direccion, doc.nombre, false);
@@ -276,8 +311,8 @@ export async function abrirDocumento(doc: Documento): Promise<void> {
 
 // Descarga un documento con su nombre.
 export async function descargarDocumento(doc: Documento): Promise<void> {
-  const blob = await almacenBlobs()?.leer(doc.id);
-  if (!blob) throw new Error('Archivo no disponible: no está guardado en este navegador.');
+  const blob = await obtenerArchivo(doc);
+  if (!blob) throw new Error(NO_DISPONIBLE);
   const direccion = URL.createObjectURL(blob);
   descargarDireccion(direccion, doc.nombre, true);
   setTimeout(() => URL.revokeObjectURL(direccion), 10000);

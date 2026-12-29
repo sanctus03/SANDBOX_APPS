@@ -20,7 +20,7 @@ const PUNTOS = [
   'Entra con esa misma cuenta en todos tus equipos y verás los mismos datos.',
   'Todo se guarda primero en el equipo: sigue funcionando sin conexión.',
   'Antes de la primera subida se hace una copia de seguridad automática.',
-  'Los archivos adjuntos no se suben: cada uno se queda en su equipo.',
+  'Los documentos adjuntos (carátulas, rehúses, peritaciones…) también se ven en todos tus equipos: se guardan de forma privada en tu cuenta.',
 ];
 
 // Propiedades.
