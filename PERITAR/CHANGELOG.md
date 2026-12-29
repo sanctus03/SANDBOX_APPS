@@ -6,6 +6,16 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 2.6.0 · Franquicia aceptada por cobertura de lunas
+
+*29 de diciembre de 2026*
+
+- Al importar una carátula o adjuntar su PDF al coche, si todos los daños declarados son de lunas, la franquicia queda aceptada y en la lista pone en verde «Franquicia aceptada por cobertura lunas».
+- No se aplica a la luna del techo (techo solar o panorámico) ni cuando el siniestro es un robo: ahí todo sigue como antes.
+- Si el coche tiene varias carátulas, solo cuenta cuando todas son de lunas cubiertas.
+
+---
+
 ## 2.5.1 · Talleres nuevos al leer carátulas
 
 *28 de diciembre de 2026*

@@ -24,7 +24,7 @@ import { leerImporte } from '@/datos/franquicia';
 // Componentes comunes y tema.
 import { Boton, Campo, Chip, Ventana } from '@/compartido/componentes';
 import { SeccionDocumentos } from '@/features/documentos/SeccionDocumentos';
-import { ESPACIO, RADIO, useTema } from '@/compartido/tema';
+import { ESPACIO, RADIO, useTema, VERDE_FQ } from '@/compartido/tema';
 
 // Propiedades.
 interface Props {
@@ -74,6 +74,7 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
   const [franquicia, setFranquicia] = useState('');
   const [aceptada, setAceptada] = useState(false);
   const [noAplica, setNoAplica] = useState(false);
+  const [lunas, setLunas] = useState(false); // Aceptada por cobertura de lunas (solo la pone una carátula).
   // Error y confirmación de cerrar.
   const [error, setError] = useState('');
   const [confirmarCerrar, setConfirmarCerrar] = useState(false);
@@ -108,13 +109,15 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
   const fqValor = actual?.franquicia;
   const fqAceptada = !!actual?.franquiciaAceptada;
   const fqNoAplica = !!actual?.franquiciaNoAplica;
+  const fqLunas = !!actual?.franquiciaCoberturaLunas;
   useEffect(() => {
     if (!visible) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- copiar lo guardado en los campos es intencionado.
     setFranquicia(fqValor === undefined ? '' : String(fqValor).replace('.', ','));
     setAceptada(fqAceptada);
     setNoAplica(fqNoAplica);
-  }, [visible, id, fqValor, fqAceptada, fqNoAplica]);
+    setLunas(fqLunas);
+  }, [visible, id, fqValor, fqAceptada, fqNoAplica, fqLunas]);
 
   // Taller elegido.
   const taller = talleres.find((t) => t.id === tallerId);
@@ -173,7 +176,7 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
       if (!idTaller) return setError('Elige el taller.');
       // Guardamos el coche.
       guardarCoche(
-        { tallerId: idTaller, siniestros: leerSiniestros(siniestros), modelo, matricula, taxiDiaLibre: taxi, fechaEntrada: fechaLeida, fechaCita: cita, estado, observaciones, franquicia: fq, franquiciaAceptada: aceptada, franquiciaNoAplica: noAplica },
+        { tallerId: idTaller, siniestros: leerSiniestros(siniestros), modelo, matricula, taxiDiaLibre: taxi, fechaEntrada: fechaLeida, fechaCita: cita, estado, observaciones, franquicia: fq, franquiciaAceptada: aceptada, franquiciaNoAplica: noAplica, franquiciaCoberturaLunas: aceptada && lunas ? true : undefined },
         id ?? undefined,
       );
       // Si se creó el taller pero falló algo después, al menos queda elegido.
@@ -316,9 +319,18 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
         <Campo etiqueta="Franquicia (€)" value={franquicia} onChangeText={setFranquicia} placeholder="300, sin…" />
         <View style={estilos.chips}>
           <Chip texto="Sin franquicia" activo={/^sin/i.test(franquicia.trim())} onPress={() => setFranquicia(/^sin/i.test(franquicia.trim()) ? '' : 'sin')} />
-          <Chip texto="Aceptada" activo={aceptada} onPress={() => setAceptada(!aceptada)} />
+          <Chip
+            texto="Aceptada"
+            activo={aceptada}
+            onPress={() => {
+              // Al desmarcar «Aceptada» se quita también la cobertura de lunas.
+              if (aceptada) setLunas(false);
+              setAceptada(!aceptada);
+            }}
+          />
           <Chip texto="No se aplica" activo={noAplica} onPress={() => setNoAplica(!noAplica)} />
         </View>
+        {aceptada && lunas ? <Text style={estilos.coberturaLunas}>✓ Franquicia aceptada por cobertura lunas</Text> : null}
       </View>
       <Campo etiqueta="Observaciones" value={observaciones} onChangeText={setObservaciones} multiline />
       {/* ---------- Documentos (rehúse, peritación...). Solo en la web; en un coche nuevo, tras guardarlo. ---------- */}
@@ -337,4 +349,6 @@ const estilos = StyleSheet.create({
   sugerencia: { minHeight: 40, justifyContent: 'center', paddingHorizontal: ESPACIO.m, borderTopWidth: StyleSheet.hairlineWidth, marginTop: -StyleSheet.hairlineWidth },
   dosColumnas: { flexDirection: 'row', flexWrap: 'wrap', gap: ESPACIO.m },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: ESPACIO.xs },
+  // Etiqueta verde (texto blanco: se lee en claro y en oscuro).
+  coberturaLunas: { alignSelf: 'flex-start', backgroundColor: VERDE_FQ, color: '#FFFFFF', fontSize: 13, fontWeight: '700', borderRadius: RADIO.s, overflow: 'hidden', paddingHorizontal: ESPACIO.s, paddingVertical: ESPACIO.xs },
 });

@@ -49,6 +49,7 @@ export interface Coche {
   franquicia?: number | 'sin'; // Importe de la franquicia en €, o 'sin'. Ausente = no se sabe.
   franquiciaAceptada?: boolean; // true = franquicia aceptada (marcada a mano o leída de la carátula).
   franquiciaNoAplica?: boolean; // true = la carátula dice que no se aplica la franquicia (no hay que cobrarla).
+  franquiciaCoberturaLunas?: true; // true = aceptada porque es un siniestro de lunas cubierto (va siempre con «aceptada»).
   pendienteTaller?: boolean; // true = «se puede cerrar, a la espera de confirmación del taller» (marca desde la lista). Ausente = no.
 }
 
