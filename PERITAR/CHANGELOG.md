@@ -6,6 +6,17 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 2.9.0 · Documentos en todos los equipos
+
+*29 de diciembre de 2026*
+
+- Si has entrado en tu cuenta, las carátulas, rehúses, peritaciones y demás documentos se ven en todos tus equipos: antes solo viajaba su ficha.
+- Se guardan de forma privada en tu cuenta (solo se ven entrando con ella) y se siguen guardando en el equipo, así que se abren sin conexión una vez bajados.
+- En **Datos → Internet** se ve cuántos documentos quedan por subir o bajar y si alguno ha fallado (se reintenta solo).
+- Al quitar un documento, su archivo se borra de internet cuando hace más de 7 días que se subió.
+
+---
+
 ## 2.8.0 · Carátula en el expediente del coche
 
 *29 de diciembre de 2026*

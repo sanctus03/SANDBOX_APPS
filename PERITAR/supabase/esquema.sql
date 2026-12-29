@@ -42,3 +42,24 @@ begin
     alter publication supabase_realtime add table public.peritar_datos;
   end if;
 end $$;
+
+-- -----------------------------------------------------------------------------
+-- ARCHIVOS DE LOS DOCUMENTOS (Supabase Storage)
+-- Almacén PRIVADO, con una carpeta por usuario (25 MB por archivo como mucho).
+-- No hay política para cambiar: un archivo subido no se sustituye.
+-- -----------------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('peritar-sandbox-documentos', 'peritar-sandbox-documentos', false, 26214400)
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit;
+
+drop policy if exists "sandbox documentos: ver los mios" on storage.objects;
+create policy "sandbox documentos: ver los mios" on storage.objects
+  for select to authenticated using (bucket_id = 'peritar-sandbox-documentos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+drop policy if exists "sandbox documentos: subir los mios" on storage.objects;
+create policy "sandbox documentos: subir los mios" on storage.objects
+  for insert to authenticated with check (bucket_id = 'peritar-sandbox-documentos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+drop policy if exists "sandbox documentos: borrar los mios" on storage.objects;
+create policy "sandbox documentos: borrar los mios" on storage.objects
+  for delete to authenticated using (bucket_id = 'peritar-sandbox-documentos' and (storage.foldername(name))[1] = (select auth.uid())::text);

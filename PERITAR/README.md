@@ -16,7 +16,7 @@ PERITAR lleva los **coches pendientes de cerrar**, agrupados por taller. Sustitu
 
 ## Tus datos
 
-Se guardan en el dispositivo, aparte de los de la app real. Si entras en una cuenta en **Datos → Internet** (solo correo y contraseña), se sincronizan además por internet (ver [SANDBOX.md](SANDBOX.md)); los archivos adjuntos no se suben. También se pueden pasar con **Datos → Guardar copia de seguridad** y **Recuperar copia**.
+Se guardan en el dispositivo, aparte de los de la app real. Si entras en una cuenta en **Datos → Internet** (solo correo y contraseña), se sincronizan además por internet (ver [SANDBOX.md](SANDBOX.md)); los archivos de los documentos también, en privado. También se pueden pasar con **Datos → Guardar copia de seguridad** y **Recuperar copia**.
 
 ## Instalarla en el iPhone
 
