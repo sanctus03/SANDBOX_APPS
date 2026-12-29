@@ -26,7 +26,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 // Utilidades.
 import { conFechaCierre, emparejarTaller, crearId, extraerSiniestrosDeObservaciones, fechaIso, hoy, leerFechaIso, limpiarMatricula, normalizar, unirSiniestros } from './calculos';
 // Tipos.
-import type { Coche, Datos, Documento, Taller } from './tipos';
+import type { Coche, Datos, Documento, MotivoCierre, Taller } from './tipos';
 // Archivos de los documentos adjuntos (IndexedDB).
 import { almacenBlobs, idsDocumentos } from './documentos';
 // Franquicia.
@@ -83,7 +83,8 @@ interface Almacen extends Omit<Datos, 'cerrados'> {
   // Vuelve a poner un documento quitado (deshacer).
   restaurarDocumento: (cocheId: string, documento: Documento) => void;
   // Cierra un coche: sale de la lista y pasa a «Cerrados» con su fecha de cierre. Devuelve el coche (tal como estaba) para poder deshacer.
-  cerrarCoche: (id: string) => Coche | undefined;
+  // «motivo» (opcional): 'devuelto' o 'infructuosa', y queda apuntado; sin él es un cierre normal.
+  cerrarCoche: (id: string, motivo?: MotivoCierre) => Coche | undefined;
   // Vuelve a poner un coche en la lista (deshacer de cerrar, o de borrar un taller con coches). Lo saca de «Cerrados» si estaba allí.
   restaurarCoche: (coche: Coche) => void;
   // Saca un coche de «Cerrados» y lo vuelve a poner en la lista. Devuelve el coche cerrado (con su fecha) para poder deshacer.
@@ -396,18 +397,23 @@ export const useAlmacen = create<Almacen>()(
         get().anadirDocumento(cocheId, documento);
       },
 
-      cerrarCoche: (id) => {
+      cerrarCoche: (id, motivo) => {
         // El coche.
         const coche = get().coches.find((c) => c.id === id);
         // Lo quitamos de la lista y lo guardamos en «Cerrados» con su fecha de cierre (el último cerrado, el primero).
-        if (coche) set((estado) => ({ coches: estado.coches.filter((c) => c.id !== id), cerrados: [{ ...coche, fechaCierre: hoyIso() }, ...estado.cerrados.filter((c) => c.id !== id)] }));
+        if (coche) {
+          // El motivo se guarda solo si lo hay: un cierre normal no arrastra ninguno anterior.
+          const { motivoCierre: _motivo, ...sinMotivo } = coche;
+          const cerrado: Coche = { ...sinMotivo, fechaCierre: hoyIso(), ...(motivo ? { motivoCierre: motivo } : null) };
+          set((estado) => ({ coches: estado.coches.filter((c) => c.id !== id), cerrados: [cerrado, ...estado.cerrados.filter((c) => c.id !== id)] }));
+        }
         // Lo devolvemos (tal como estaba) para poder deshacer.
         return coche;
       },
 
       restaurarCoche: (coche) => {
-        // Sin la fecha de cierre ni las marcas de recuperado (si venía de «Cerrados»).
-        const { fechaCierre: _cierre, nombreTaller, ...abierto } = coche;
+        // Sin la fecha ni el motivo de cierre, ni las marcas de recuperado (si venía de «Cerrados»).
+        const { fechaCierre: _cierre, motivoCierre: _motivo, nombreTaller, ...abierto } = coche;
         // Un cerrado recuperado puede no tener taller: se usa el actual con ese nombre, o se crea (un coche de la lista siempre tiene taller).
         if (!abierto.tallerId || nombreTaller !== undefined) {
           const talleres = get().talleres;

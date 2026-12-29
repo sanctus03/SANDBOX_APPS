@@ -10,6 +10,8 @@
 //     botones Hoy / Ayer; debajo se ve la fecha entendida.
 //   - Avisa si la matrícula ya está apuntada en otro coche.
 //   - "Cerrar coche" lo quita de la lista (dos pulsaciones y se puede deshacer).
+//     "Devolver" y "Visita infructuosa" hacen lo mismo, pero en «Cerrados»
+//     queda apuntado ese motivo.
 // =============================================================================
 
 // Estado y efectos.
@@ -19,7 +21,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 // Almacén y cálculos.
 import { useAlmacen } from '@/datos/almacen';
 import { buscarMatriculaRepetida, compararTexto, diasDesdeEntrada, fechaCorta, fechaIso, hoy, leerFechaCita, leerFechaEscrita, leerSiniestros, normalizar, textoDias, textoDiasBase, textoSiniestros } from '@/datos/calculos';
-import { DIAS_SEMANA, type Coche } from '@/datos/tipos';
+import { DIAS_SEMANA, type Coche, type MotivoCierre } from '@/datos/tipos';
 import { leerImporte } from '@/datos/franquicia';
 // Componentes comunes y tema.
 import { Boton, Campo, Chip, Ventana } from '@/compartido/componentes';
@@ -32,7 +34,7 @@ interface Props {
   id: string | null; // Coche que se edita (null = nuevo).
   tallerInicial: string | null; // Taller ya elegido al abrir (desde el "+ Coche" de una banda).
   onCerrar: () => void; // Al cerrar.
-  onCerrado: (coche: Coche) => void; // Tras cerrar el coche (para ofrecer "Deshacer").
+  onCerrado: (coche: Coche, motivo?: MotivoCierre) => void; // Tras cerrar el coche (para ofrecer "Deshacer"), con su motivo si lo tiene.
 }
 
 // Fecha de hoy menos n días, como "dd-mm".
@@ -75,9 +77,9 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
   const [aceptada, setAceptada] = useState(false);
   const [noAplica, setNoAplica] = useState(false);
   const [lunas, setLunas] = useState(false); // Aceptada por cobertura de lunas (solo la pone una carátula).
-  // Error y confirmación de cerrar.
+  // Error y confirmación de cerrar: qué botón espera la segunda pulsación (null = ninguno).
   const [error, setError] = useState('');
-  const [confirmarCerrar, setConfirmarCerrar] = useState(false);
+  const [confirmar, setConfirmar] = useState<'normal' | MotivoCierre | null>(null);
 
   // Al abrir, rellenamos los campos.
   useEffect(() => {
@@ -100,7 +102,7 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
     setEstado(coche?.estado ?? '');
     setObservaciones(coche?.observaciones ?? '');
     setError('');
-    setConfirmarCerrar(false);
+    setConfirmar(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al abrir.
   }, [visible, id, tallerInicial]);
 
@@ -189,15 +191,18 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
     }
   };
 
-  // Cerrar el coche (dos pulsaciones).
-  const cerrar = () => {
-    // Primera pulsación.
-    if (!confirmarCerrar) return setConfirmarCerrar(true);
+  // Cerrar el coche (dos pulsaciones en el mismo botón). Sin motivo es un cierre normal.
+  const cerrar = (motivo?: MotivoCierre) => {
+    // Primera pulsación: solo ese botón pide confirmación.
+    const boton = motivo ?? 'normal';
+    if (confirmar !== boton) return setConfirmar(boton);
     // Lo quitamos de la lista.
-    const coche = cerrarCoche(id!);
+    const coche = cerrarCoche(id!, motivo);
     onCerrar();
-    if (coche) onCerrado(coche);
+    if (coche) onCerrado(coche, motivo);
   };
+  // Texto de un botón de cierre: el suyo o, si espera la segunda pulsación, la pregunta.
+  const textoCierre = (boton: 'normal' | MotivoCierre, normal: string) => (confirmar === boton ? '¿Seguro? Pulsa otra vez' : normal);
 
   // Dibujo.
   return (
@@ -207,7 +212,14 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
       onCerrar={onCerrar}
       pie={
         <>
-          {id ? <Boton tipo="peligro" texto={confirmarCerrar ? '¿Seguro? Pulsa otra vez' : 'Cerrar coche'} onPress={cerrar} estilo={{ marginRight: 'auto' }} /> : null}
+          {/* Las tres formas de mandarlo a «Cerrados», juntas a la izquierda (bajan de línea si no caben). */}
+          {id ? (
+            <View style={estilos.cierres}>
+              <Boton tipo="peligro" texto={textoCierre('normal', 'Cerrar coche')} onPress={() => cerrar()} />
+              <Boton texto={textoCierre('devuelto', 'Devolver')} onPress={() => cerrar('devuelto')} />
+              <Boton texto={textoCierre('infructuosa', 'Visita infructuosa')} onPress={() => cerrar('infructuosa')} />
+            </View>
+          ) : null}
           <Boton texto="Cancelar" onPress={onCerrar} />
           <Boton tipo="primario" texto="Guardar" onPress={guardar} />
         </>
@@ -343,6 +355,8 @@ export function FormularioCoche({ visible, id, tallerInicial, onCerrar, onCerrad
 // Estilos.
 const estilos = StyleSheet.create({
   bloque: { gap: ESPACIO.s },
+  // Botones de cierre del pie: a la izquierda y, en pantallas estrechas, en varias líneas.
+  cierres: { flexDirection: 'row', flexWrap: 'wrap', gap: ESPACIO.s, marginRight: 'auto', flexShrink: 1 },
   etiqueta: { fontSize: 13, fontWeight: '500' },
   tallerElegido: { flexDirection: 'row', alignItems: 'center', gap: ESPACIO.s, borderRadius: RADIO.s, padding: ESPACIO.s, paddingLeft: ESPACIO.m },
   sugerencias: { borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIO.s, overflow: 'hidden' },

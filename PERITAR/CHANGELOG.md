@@ -6,6 +6,16 @@ Todas las versiones de **PERITAR**, de la más nueva a la más antigua. Cada una
 
 ---
 
+## 2.7.0 · Devolver y visita infructuosa
+
+*29 de diciembre de 2026*
+
+- En «Editar coche», junto a «Cerrar coche» hay dos botones nuevos: **«Devolver»** y **«Visita infructuosa»**. También mandan el coche a Cerrados (dos pulsaciones y «Deshacer»), dejando apuntado el motivo.
+- En Cerrados, esos coches llevan una etiqueta con el motivo y se pueden buscar por él. Al reabrirlos, el motivo se quita.
+- El motivo va en las copias de seguridad y en el CSV de Cerrados (columna «MOTIVO CIERRE»).
+
+---
+
 ## 2.6.0 · Franquicia aceptada por cobertura de lunas
 
 *29 de diciembre de 2026*
